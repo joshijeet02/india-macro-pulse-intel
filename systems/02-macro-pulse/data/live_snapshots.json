@@ -2557,6 +2557,19 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-11-29 08:23:45",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10913.57,
+          "silver_per_gram": 129.26
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
