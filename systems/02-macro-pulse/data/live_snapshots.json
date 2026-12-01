@@ -2583,6 +2583,36 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-01 17:07:31",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10744.62,
+          "silver_per_gram": 128.48
+        },
+        "food_and_beverages": {
+          "rice::golden_grain_rozana_basmati_rice_5kg": 79.8,
+          "toor_dal::organic_tattva_arhar_dal_1_kg": 225.0,
+          "moong_dal::organic_tattva_yellow_moong_dal_split": 260.0,
+          "chana_dal::tata_sampann_organic_unpolished_chana_dal": 177.0,
+          "sunflower_oil::priya_refined_sunflower_oil_750_gm": 199.0,
+          "mustard_oil::fortune_premio_cold_pressed_mustard_oil": 235.0,
+          "paneer::urban_platter_firm_tofu_200g_ambient": 950.0,
+          "eggs::fresh_farm_eggs_hen_laid_natural": 199.0,
+          "onion::small_onion_flush_farm_flesh_sambar": 179.0,
+          "tomato::priya_tomato_pickle_with_garlic_500g": 332.0,
+          "potato::1kg_baby_potatoes_fresh_vegetables_chota": 199.0,
+          "sugar::uttam_sugar_sulphurless_sugar_1kg": 75.0,
+          "turmeric::catch_turmeric_powder_200g": 460.0,
+          "coriander_powder::hathi_masala_special_coriander_cumin_powder": 410.0,
+          "tea::wagh_bakri_premium_tea_black_assam": 600.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
