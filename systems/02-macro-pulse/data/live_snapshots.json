@@ -2769,6 +2769,24 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-12 15:25:56",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 11087.44,
+          "silver_per_gram": 130.28
+        },
+        "food_and_beverages": {
+          "turmeric::catch_turmeric_powder_200g": 460.0,
+          "coriander_powder::three_lines_coriander_powder_dhaniya_powder": 395.0,
+          "tea::red_label_tea_250g": 524.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
