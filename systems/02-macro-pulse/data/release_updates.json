@@ -63,6 +63,15 @@
       "fuel_yoy": null,
       "consensus_forecast": null,
       "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1794478693814_7c90e80f-9e64-4aa4-b44a-1dc727b0fed9_Press_Release_of_CPI_for_October_2026_.pdf"
+    },
+    {
+      "reference_month": "2026-11",
+      "release_date": "2026-12-14",
+      "headline_yoy": 6.17,
+      "food_yoy": 9.04,
+      "fuel_yoy": null,
+      "consensus_forecast": null,
+      "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1797244360891_8394876e-f412-48b4-b0b5-0ebbf643aa45_Press_Release_of_CPI_for_November_2026.pdf"
     }
   ],
   "iip": [
