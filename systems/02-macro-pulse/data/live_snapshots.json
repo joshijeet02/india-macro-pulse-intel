@@ -2901,6 +2901,35 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-18 06:19:55",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10905.79,
+          "silver_per_gram": 126.85
+        },
+        "food_and_beverages": {
+          "moong_dal::organic_tattva_organic_moong_chilka_dal": 160.0,
+          "chana_dal::tata_sampann_organic_unpolished_chana_dal": 182.0,
+          "sunflower_oil::a_tata_product_organic_india_sunflower": 347.0,
+          "mustard_oil::fortune_premio_cold_pressed_mustard_oil": 246.0,
+          "milk::amul_milk_cake_200_g": 278.0,
+          "paneer::urban_platter_firm_tofu_200g_ambient": 950.0,
+          "onion::neo_silver_skin_onions_350g_i": 170.0,
+          "tomato::fresh_red_orange_tomatoes_premium_quality": 320.0,
+          "banana::plantopia_rare_variety_elakki_yellow_sweet": 125.0,
+          "apple::6_piece_newborn_baby_bedding_gift": 399.0,
+          "sugar::organic_tattva_all_natural_sugar_1kg": 140.0,
+          "turmeric::conscious_food_turmeric_powder_200g_certified": 550.0,
+          "coriander_powder::aashirvaad_coriander_powder_200g_pack_perfectly": 325.0,
+          "tea::taj_mahal_tea_250_g_rich": 740.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
