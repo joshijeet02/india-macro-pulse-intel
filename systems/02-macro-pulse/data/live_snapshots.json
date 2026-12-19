@@ -2930,6 +2930,36 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-19 05:59:40",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10855.6,
+          "silver_per_gram": 127.34
+        },
+        "food_and_beverages": {
+          "rice::devaaya_everyday_basmati_rice_5kg": 79.8,
+          "toor_dal::amazon_brand_vedaka_unpolished_toor_dal": 229.0,
+          "moong_dal::tata_sampann_unpolished_moong_dal_split": 160.0,
+          "chana_dal::dehaat_honest_farms_pesticide_free_chana": 180.0,
+          "sunflower_oil::natureland_organics_wood_cold_pressed_organic": 344.0,
+          "mustard_oil::saffola_cold_pressed_mustard_oil_kachi": 255.0,
+          "paneer::urban_platter_firm_tofu_200g_ambient": 950.0,
+          "eggs::fresh_farm_eggs_hen_laid_natural": 229.0,
+          "onion::neo_silver_skin_onions_350g_i": 170.0,
+          "tomato::fresh_red_orange_tomatoes_premium_quality": 320.0,
+          "apple::6_piece_newborn_baby_bedding_gift": 399.0,
+          "sugar::organic_tattva_all_natural_sugar_1kg": 140.0,
+          "turmeric::cookme_turmeric_haldi_powder_200g_2": 480.0,
+          "coriander_powder::aashirvaad_coriander_powder_200g_pack_perfectly": 325.0,
+          "tea::taj_mahal_tea_250_g_rich": 740.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
