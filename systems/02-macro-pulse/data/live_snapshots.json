@@ -2989,6 +2989,38 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-21 06:58:48",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10843.58,
+          "silver_per_gram": 127.41
+        },
+        "food_and_beverages": {
+          "rice::devaaya_everyday_basmati_rice_5kg": 79.8,
+          "atta::two_brothers_khapli_multigrain_atta_2kg": 75.0,
+          "toor_dal::amazon_brand_vedaka_unpolished_toor_dal": 229.0,
+          "moong_dal::tata_sampann_unpolished_moong_dal_split": 170.0,
+          "chana_dal::dehaat_honest_farms_pesticide_free_chana": 180.0,
+          "sunflower_oil::a_tata_product_organic_india_sunflower": 347.0,
+          "mustard_oil::organic_tattva_mustard_oil_1_ltr": 271.0,
+          "milk::amul_milk_cake_200_g_traditional": 264.0,
+          "paneer::soya_bright_soya_paneer_tofu_200g": 845.0,
+          "onion::neo_silver_skin_onions_680g_i": 176.0,
+          "tomato::fresh_red_orange_tomatoes_premium_quality": 320.0,
+          "banana::banana_plant_fresh_yellow_fruit_bunch": 109.0,
+          "apple::renuka_nursery_apple_fruit_plant_suitable": 349.0,
+          "sugar::uttam_sugar_sulphurless_sugar_1kg": 78.0,
+          "turmeric::cookme_turmeric_haldi_powder_200g_2": 480.0,
+          "coriander_powder::three_lines_coriander_powder_dhaniya_200": 440.0,
+          "tea::taj_mahal_tea_250_g_rich": 740.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
