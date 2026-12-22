@@ -3021,6 +3021,37 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-22 07:23:00",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10694.57,
+          "silver_per_gram": 122.92
+        },
+        "food_and_beverages": {
+          "rice::golden_grain_rozana_basmati_rice_5kg": 79.8,
+          "atta::two_brothers_khapli_multigrain_atta_1kg": 31.0,
+          "toor_dal::better_nutrition_pesticide_free_biofortified_unpolished": 229.0,
+          "moong_dal::tata_sampann_unpolished_moong_dal_split": 170.0,
+          "chana_dal::dehaat_honest_farms_pesticide_free_chana": 180.0,
+          "sunflower_oil::gemini_refined_sunflower_oil_pouch_1l": 225.0,
+          "mustard_oil::dabur_cold_pressed_mustard_oil_1l": 273.0,
+          "paneer::soya_bright_soya_paneer_tofu_200g": 845.0,
+          "eggs::fresh_farm_eggs_hen_laid_natural": 229.0,
+          "onion::neo_silver_skin_onions_350g_i": 158.0,
+          "tomato::fresh_red_orange_tomatoes_premium_quality": 320.0,
+          "apple::6_piece_newborn_baby_bedding_gift": 399.0,
+          "sugar::fortune_sugar_1_kg": 99.0,
+          "turmeric::everest_turmeric_powder_200gm_pure_fine": 475.0,
+          "coriander_powder::three_lines_coriander_powder_dhaniya_200": 435.0,
+          "tea::tata_tea_gold_care_rich_in": 640.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
