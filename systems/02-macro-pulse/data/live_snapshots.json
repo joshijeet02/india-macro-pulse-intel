@@ -3052,6 +3052,22 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-23 06:57:15",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10725.14,
+          "silver_per_gram": 122.36
+        },
+        "food_and_beverages": {
+          "tea::taj_mahal_tea_250_g_rich": 740.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
