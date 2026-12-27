@@ -33,7 +33,17 @@ st.markdown(
     }
     .stTabs [aria-selected="true"] { background-color: #1F4B99 !important; color: white !important; }
     div[data-testid="stMetricValue"] {
-        font-size: 1.8rem !important; font-weight: 700 !important; color: #1F4B99 !important;
+        font-size: clamp(1.05rem, 1.9vw, 1.8rem) !important;
+        font-weight: 700 !important; color: #1F4B99 !important;
+    }
+    /* Never cut a headline number to "6.…": let metric values and their
+       labels wrap instead of truncating when the columns get narrow
+       (sidebar open, small laptop, phone). */
+    div[data-testid="stMetricValue"], div[data-testid="stMetricValue"] *,
+    div[data-testid="stMetricDelta"], div[data-testid="stMetricDelta"] *,
+    label[data-testid="stMetricLabel"], label[data-testid="stMetricLabel"] * {
+        white-space: normal !important; overflow: visible !important;
+        text-overflow: clip !important;
     }
 </style>
 """,

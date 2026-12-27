@@ -156,7 +156,7 @@ def _render_hero(latest_doc: dict, latest_decision: dict | None, prior_decision:
         return
 
     # The stance column is the widest: "Calibrated Tightening" must fit.
-    cols = st.columns([1.0, 0.8, 3.0, 1.5, 0.8])
+    cols = st.columns([1.3, 1.0, 2.6, 1.6, 0.9])
     cols[0].metric(
         "Repo Rate",
         f"{latest_decision['repo_rate']:.2f}%",
@@ -184,7 +184,11 @@ def _render_hero(latest_doc: dict, latest_decision: dict | None, prior_decision:
         delta_color="off", delta_arrow="off",
     )
 
-    cols[3].metric("Meeting", latest_decision["meeting_date"])
+    # "4 Dec 2026" wraps at its spaces in a narrow column; an ISO date would
+    # break mid-number.
+    cols[3].metric(
+        "Meeting", pd.Timestamp(latest_decision["meeting_date"]).strftime("%-d %b %Y")
+    )
 
     if latest_doc.get("url"):
         cols[4].markdown(
