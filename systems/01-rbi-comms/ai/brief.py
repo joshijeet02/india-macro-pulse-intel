@@ -20,6 +20,8 @@ import os
 
 import anthropic
 
+from engine.stance_engine import describe_read
+
 # Single source of truth for the Anthropic model. Sonnet 4.6 is the default
 # — both the brief generator and the Q&A driver run on highly structured
 # prompts where the heavy lifting is in the retrieval/extraction layer,
@@ -57,18 +59,22 @@ DOCUMENT
 STRUCTURED SIGNALS (use only these — anything else is hallucination)
   Repo rate:                {repo_rate}
   Repo change (bps):        {repo_change_bps}
-  Vote:                     {vote_for} for / {vote_against} against
-  Stance label:             {stance_label}
-  Stance score (-1 to +1):  {stance_score}
+  Vote on the rate:         {vote}
+  Dissenting members:       {dissenters}
+  Policy stance (RBI's own): {policy_stance}
+  Language score (-1 dovish to +1 hawkish): {stance_score}
   Forward guidance markers: {forward_guidance}
-  Growth assessment:        {growth_assessment}
-  Inflation assessment:     {inflation_assessment}
-  Liquidity stance:         {liquidity_stance}
-  Risk balance:             {risk_balance}
+  Growth language:          {growth_assessment}
+  Inflation language:       {inflation_assessment}
+  Liquidity language:       {liquidity_stance}
+  Balance of risks:         {risk_balance}
   GDP projection:           {gdp_proj}
   CPI projection:           {cpi_proj}
 
-DOCUMENT TEXT (truncated to 5000 chars)
+PRIOR MPC (for the "what changed" paragraph)
+{prior_block}
+
+DOCUMENT TEXT (paragraphs are numbered; truncated to {text_limit} chars)
 {full_text}
 
 Write three paragraphs:
@@ -106,16 +112,25 @@ def generate_communication_brief(document: dict) -> str:
         published_at=document.get("published_at", "—"),
         speaker=document.get("speaker") or "—",
         repo_rate=_fmt(document.get("repo_rate"), "{:.2f}%"),
-        repo_change_bps=document.get("repo_rate_change_bps", "—"),
-        vote_for=document.get("vote_for", "—"),
-        vote_against=document.get("vote_against", "—"),
-        stance_label=document.get("stance_label", "—"),
+        repo_change_bps=_dash(document.get("repo_rate_change_bps")),
+        vote=_fmt_vote(document.get("vote_for"), document.get("vote_against")),
+        dissenters=", ".join(document.get("dissenters") or []) or "—",
+        policy_stance=(
+            (document.get("policy_stance") or document.get("stance_label") or "—")
+            .replace("_", " ")
+        ),
         stance_score=_fmt(document.get("stance_score"), "{:+.2f}"),
         forward_guidance=document.get("forward_guidance") or "—",
-        growth_assessment=document.get("growth_assessment") or "—",
-        inflation_assessment=document.get("inflation_assessment") or "—",
-        liquidity_stance=document.get("liquidity_stance") or "—",
-        risk_balance=document.get("risk_balance") or "—",
+        growth_assessment=describe_read(
+            "growth_assessment", document.get("growth_assessment")) or "—",
+        inflation_assessment=describe_read(
+            "inflation_assessment", document.get("inflation_assessment")) or "—",
+        liquidity_stance=describe_read(
+            "liquidity_stance", document.get("liquidity_stance")) or "—",
+        risk_balance=describe_read(
+            "risk_balance", document.get("risk_balance")) or "—",
+        prior_block=_prior_block(document.get("prior")),
+        text_limit=_TEXT_LIMIT,
         gdp_proj=_fmt_proj(
             document.get("gdp_projection_curr_value"),
             document.get("gdp_projection_curr_fy"),
@@ -124,16 +139,50 @@ def generate_communication_brief(document: dict) -> str:
             document.get("cpi_projection_curr_value"),
             document.get("cpi_projection_curr_fy"),
         ),
-        full_text=(document.get("full_text") or "")[:5000],
+        full_text=(document.get("full_text") or "")[:_TEXT_LIMIT],
     )
 
     message = _client().messages.create(
         model=MODEL,
-        max_tokens=700,
+        max_tokens=1200,
         system=_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": prompt}],
     )
-    return message.content[0].text
+    return "".join(
+        block.text for block in message.content if getattr(block, "type", "") == "text"
+    ).strip()
+
+
+# A Governor's Statement runs to ~15,000 characters. The old 5,000-character
+# cut handed the model the decision and the global backdrop but none of the
+# inflation outlook, liquidity or concluding guidance paragraphs it was then
+# asked to interpret.
+_TEXT_LIMIT = 20000
+
+
+def _dash(value) -> str:
+    return "—" if value is None else str(value)
+
+
+def _fmt_vote(vote_for, vote_against) -> str:
+    if vote_for is None or vote_against is None:
+        return "not stated in the Statement; Minutes not yet published"
+    return f"{vote_for} for / {vote_against} against"
+
+
+def _prior_block(prior: dict | None) -> str:
+    if not prior:
+        return "  (no prior meeting available)"
+    return "\n".join([
+        f"  Date:           {prior.get('meeting_date', '—')}",
+        f"  Repo rate:      {_fmt(prior.get('repo_rate'), '{:.2f}%')}",
+        f"  Policy stance:  {(prior.get('stance_label') or '—').replace('_', ' ')}",
+        f"  Vote:           {_fmt_vote(prior.get('vote_for'), prior.get('vote_against'))}",
+        "  GDP projection: " + _fmt_proj(
+            prior.get("gdp_projection_curr_value"), prior.get("gdp_projection_curr_fy")),
+        "  CPI projection: " + _fmt_proj(
+            prior.get("cpi_projection_curr_value"), prior.get("cpi_projection_curr_fy")),
+    ])
 
 
 def _fmt(value, fmt: str) -> str:
@@ -182,18 +231,43 @@ def _build_query_prompt(question: str, context_window: str) -> str:
     )
 
 
+def _lead_sentence(text: str, max_chars: int = 320) -> str:
+    """
+    First sentence of a passage, for the no-API fallback answers.
+
+    RBI paragraphs open with their number ("29. The MPC noted ..."), so a
+    naive split on ". " returned just "29" — and Markdown then rendered
+    "29. [chunk-id]" as a numbered list item, leaving only the citation.
+    """
+    import re
+    body = re.sub(r"^\s*\d{1,3}\.\s+", "", " ".join(text.split()))
+    # A full stop after an honorific ("Dr. Nagesh Kumar") is not a sentence end.
+    m = re.search(
+        r"(?<=[a-z\)])(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!Mrs)(?<!Smt)(?<!Prof)"
+        r"\.\s+(?=[A-Z])",
+        body,
+    )
+    sentence = body[: m.start() + 1] if m else body
+    if len(sentence) > max_chars:
+        sentence = sentence[:max_chars].rsplit(" ", 1)[0] + "…"
+    elif not sentence.endswith((".", "…")):
+        sentence += "."
+    return sentence
+
+
 def _fallback_cited_answer(question: str, rows: list[dict]) -> str:
     """No-API fallback: stitch the top 3 first-sentence snippets with citations."""
     del question
     if not rows:
         return "I couldn't find passages that match your question in the corpus."
-    parts = ["Relevant RBI passages point to the following pattern:"]
-    for row in rows[:3]:
-        snippet = row["text"].strip().split(". ")[0].strip()
-        if not snippet.endswith("."):
-            snippet = f"{snippet}."
-        parts.append(f"{snippet} [{row['chunk_id']}]")
-    return "\n\n".join(parts)
+    parts = [
+        "The most relevant RBI passages (no LLM synthesis — set "
+        "`ANTHROPIC_API_KEY` for a written answer):"
+    ]
+    for row in rows[:4]:
+        date = row.get("published_at", "")
+        parts.append(f"- **{date}** — {_lead_sentence(row['text'])} `[{row['chunk_id']}]`")
+    return "\n".join(parts)
 
 
 def _fallback_layman_answer(question: str, rows: list[dict]) -> str:
@@ -203,9 +277,7 @@ def _fallback_layman_answer(question: str, rows: list[dict]) -> str:
         return "I couldn't find anything in the recent RBI documents that matches your question."
     lines = ["Based on recent RBI documents, here's what we found:\n"]
     for row in rows[:3]:
-        snippet = row["text"].strip().split(". ")[0].strip()
-        if not snippet.endswith("."):
-            snippet = f"{snippet}."
+        snippet = _lead_sentence(row["text"])
         date = row.get("published_at", "")
         title = row.get("title", "RBI Document")[:80]
         lines.append(f"📄 *{title}* ({date}): {snippet}")
@@ -235,7 +307,9 @@ def _answer_query_impl(question: str, rows: list[dict], system_prompt: str,
             system=system_prompt,
             messages=[{"role": "user", "content": _build_query_prompt(question, context)}],
         )
-        return message.content[0].text
+        return "".join(
+            b.text for b in message.content if getattr(b, "type", "") == "text"
+        ).strip()
     except Exception as exc:
         # Network / API error — degrade gracefully so the UI doesn't crash
         return f"{fallback_fn(question, rows)}\n\n_(LLM unavailable: {exc})_"

@@ -61,3 +61,54 @@ def test_build_context_window_formats_with_citations():
     assert "[doc-1::0]" in out
     assert "[doc-2::1]" in out
     assert "Title A" in out and "Body A." in out
+
+
+# ─── Time scope + fallback snippets (Dec 2026 audit) ─────────────────────────
+
+from datetime import date
+
+import pytest
+
+from engine.retrieval import date_window
+
+_TODAY = date(2026, 12, 27)
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("How has the MPC described transmission lags since February 2025?",
+     ("2025-02-01", None)),
+    ("What did Dr. Nagesh Kumar say about growth at the April 2026 MPC?",
+     ("2026-04-01", "2026-05-31")),
+    ("What happened at the December 2025 meeting?", ("2025-12-01", "2026-01-31")),
+    ("When did food inflation language first soften in the cycle?", (None, None)),
+])
+def test_date_window_explicit(question, expected):
+    assert date_window(question, _TODAY) == expected
+
+
+def test_date_window_relative():
+    start, end = date_window("Which dissents appeared in the past year?", _TODAY)
+    assert end is None and "2025-11-15" < start < "2025-12-28"
+    start, _ = date_window("Has the stance changed in the last three meetings?", _TODAY)
+    assert "2026-05-01" < start < "2026-07-01"
+    start, _ = date_window("Will my home loan EMI go up?", _TODAY)
+    assert start > "2026-07-01"
+
+
+def test_plural_triggers_intent_expansion():
+    parts = prepare_search_query("Which dissents appeared?").split(" OR ")
+    assert "voted" in parts and "against" in parts
+
+
+def test_fallback_answer_quotes_the_passage_not_its_paragraph_number():
+    """Passages start with their paragraph number; the fallback used to
+    return just '29.' and Markdown turned the citation into a list item."""
+    from ai.brief import _fallback_cited_answer
+    rows = [{
+        "chunk_id": "rbi-pr-1::29", "published_at": "2026-12-18",
+        "text": "29. Dr. Nagesh Kumar voted against the resolution. He argued "
+                "that a 25 bps increase was sufficient.",
+    }]
+    answer = _fallback_cited_answer("q", rows)
+    assert "Dr. Nagesh Kumar voted against the resolution." in answer
+    assert "rbi-pr-1::29" in answer and "2026-12-18" in answer

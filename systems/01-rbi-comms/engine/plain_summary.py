@@ -45,16 +45,21 @@ def render_plain_summary(decision: dict, prior_decision: Optional[dict] = None) 
         else f"**raised the repo rate by {abs(bps)} basis points to {rate:.2f}%**" if bps > 0
         else f"**cut the repo rate by {abs(bps)} basis points to {rate:.2f}%**"
     )
-    vote_phrase = (
-        f"a unanimous {vote_for}-{vote_against} vote" if vote_for == 6 and vote_against == 0
-        else f"a {vote_for}-{vote_against} vote (with {vote_against} member{'s' if vote_against != 1 else ''} dissenting)"
-        if vote_for is not None and vote_against is not None and vote_against > 0
-        else "a vote"
-    )
+    if vote_for is not None and vote_against == 0:
+        vote_phrase = f"on a unanimous {vote_for}-0 vote"
+    elif vote_for is not None and vote_against:
+        vote_phrase = (
+            f"on a {vote_for}-{vote_against} vote (with {vote_against} "
+            f"member{'s' if vote_against != 1 else ''} dissenting)"
+        )
+    else:
+        # The Statement did not give the split and the Minutes are not out yet.
+        vote_phrase = "(the vote split will be known when the Minutes are published)"
+    stance_verb = "moved to" if stance_changed else "kept"
     para1 = (
-        f"At the {meeting_date or 'most recent'} meeting, the RBI's six-member "
-        f"Monetary Policy Committee {rate_phrase} on {vote_phrase}. "
-        f"They chose to maintain a **{stance}** stance — meaning they're "
+        f"At the {meeting_date or 'most recent'} meeting, the RBI's "
+        f"Monetary Policy Committee {rate_phrase} {vote_phrase}. "
+        f"They {stance_verb} a **{stance}** stance — meaning they're "
         f"{_stance_meaning(decision.get('stance_label'))}."
     )
     if stance_changed:
@@ -74,7 +79,7 @@ def render_plain_summary(decision: dict, prior_decision: Optional[dict] = None) 
             f"and sees **GDP growth at {gdp_proj:.1f}%** over the same period"
         )
     para2 = (
-        ". ".join(para2_parts) + ". "
+        " ".join(para2_parts) + ". "
         if para2_parts
         else "The committee did not publish fresh projections this meeting. "
     )
@@ -113,7 +118,7 @@ def _stance_outlook(stance_label: Optional[str], bps: int) -> str:
             "Even though rates didn't change today, the accommodative stance "
             "signals the next move is more likely to be a CUT than a hike."
         )
-    if sl == "withdrawal_of_accommodation":
+    if sl in ("withdrawal_of_accommodation", "calibrated_tightening", "calibrated_withdrawal"):
         return (
             "Even with no change today, the tightening stance suggests another "
             "HIKE is more likely than a cut at the next meeting."
@@ -151,7 +156,7 @@ def _what_it_means(stance_label: Optional[str], bps: int, rate: Optional[float],
             "**For markets:** bond prices typically rally on accommodative "
             "stances; equity gets a tailwind."
         )
-    if sl == "withdrawal_of_accommodation":
+    if sl in ("withdrawal_of_accommodation", "calibrated_tightening", "calibrated_withdrawal"):
         return (
             "**For households:** keep an eye on your floating-rate loans — the "
             "tightening bias means rates could rise at the next meeting. "

@@ -10,6 +10,7 @@ Tabs:
 """
 from __future__ import annotations
 
+import json
 import os
 
 import pandas as pd
@@ -25,7 +26,7 @@ from engine.cross_ref import macro_print_summary
 from engine.diff_engine import diff_documents, summarize_diff
 from engine.focus_terms import detect_new_focus_terms
 from engine.plain_summary import render_plain_summary
-from engine.stance_engine import analyze_communication
+from engine.stance_engine import analyze_communication, describe_read
 from engine.theme_diff import theme_diff_for_pair
 from ui._mode import is_plain, render_glossary_expander
 
@@ -43,8 +44,7 @@ def render_mpc_view() -> None:
     docs = CommunicationStore()
     decisions = MPCDecisionStore()
 
-    latest_doc = docs.get_latest()
-    if latest_doc is None:
+    if docs.get_latest() is None:
         st.warning("No RBI communications in the database. Run `python seed/historical_data.py`.")
         return
 
@@ -54,11 +54,25 @@ def render_mpc_view() -> None:
         if latest_decision else None
     )
 
+    # The page is about the latest MPC *decision*, so every panel works from
+    # the Governor's Statement of that meeting. The most recently published
+    # document is something else for half of every cycle: the Minutes land two
+    # weeks after the Statement, and from then on "latest document" would put
+    # the Minutes into the Statement diff, the source link and the AI brief.
+    statement_doc = _statement_for(latest_decision, docs)
+    prior_statement = (
+        docs.get_previous_in_series(
+            statement_doc["series_key"], statement_doc["published_at"]
+        )
+        if statement_doc and statement_doc.get("series_key") else None
+    )
+    history = decisions.get_history(limit=200)
+
     # ─── Hero ──────────────────────────────────────────────────────────────
-    _render_hero(latest_doc, latest_decision, prior_decision)
+    _render_hero(statement_doc or docs.get_latest(), latest_decision, prior_decision)
 
     # Statement archetype + nearest-historical-match
-    _render_archetype_badge(latest_decision, prior_decision, decisions.get_history(limit=24))
+    _render_archetype_badge(latest_decision, prior_decision, history)
 
     # Cross-reference: latest CPI/IIP prints from macro-pulse
     _render_macro_callout(latest_decision)
@@ -82,22 +96,20 @@ def render_mpc_view() -> None:
         "Glossary",
     ])
 
-    prior_doc = (
-        docs.get_previous_in_series(latest_doc["series_key"], latest_doc["published_at"])
-        if latest_doc.get("series_key") else None
-    )
-
     with tab_changed:
-        _render_what_changed(latest_doc, prior_doc)
+        if statement_doc is None:
+            st.info("No Governor's Statement has been ingested yet.")
+        else:
+            _render_what_changed(statement_doc, prior_statement)
 
     with tab_ask:
         _render_ask_the_data()
 
     with tab_proj:
-        _render_projections(decisions.get_history(limit=12))
+        _render_projections(history[-12:])
 
     with tab_series:
-        _render_time_series(decisions.get_history(limit=24))
+        _render_time_series(history)
 
     with tab_members:
         _render_member_views(latest_decision)
@@ -109,10 +121,29 @@ def render_mpc_view() -> None:
         _render_feed(docs)
 
     with tab_brief:
-        _render_brief(latest_doc)
+        if statement_doc is None:
+            st.info("No Governor's Statement has been ingested yet.")
+        else:
+            _render_brief(statement_doc, latest_decision, prior_decision)
 
     with tab_glossary:
         _render_glossary_tab()
+
+
+def _statement_for(decision: dict | None, docs: CommunicationStore) -> dict | None:
+    """The Governor's Statement behind a decision row, else the newest one."""
+    if decision and decision.get("doc_id"):
+        doc = docs.get_document(decision["doc_id"])
+        if doc and doc.get("document_type") == "MPC Statement":
+            return doc
+    return docs.get_latest_of_type("MPC Statement")
+
+
+def _dissenters(decision: dict | None) -> list[str]:
+    try:
+        return json.loads((decision or {}).get("dissenting_members") or "[]")
+    except (TypeError, ValueError):
+        return []
 
 
 # ─── Hero card ────────────────────────────────────────────────────────────────
@@ -124,11 +155,14 @@ def _render_hero(latest_doc: dict, latest_decision: dict | None, prior_decision:
         st.subheader(latest_doc.get("title") or "Latest RBI Communication")
         return
 
-    cols = st.columns([1.5, 1.4, 1.4, 1.5, 1])
+    # The stance column is the widest: "Calibrated Tightening" must fit.
+    cols = st.columns([1.0, 0.8, 3.0, 1.5, 0.8])
     cols[0].metric(
         "Repo Rate",
         f"{latest_decision['repo_rate']:.2f}%",
         _format_change(latest_decision["repo_rate_change_bps"]),
+        delta_color="off",
+        delta_arrow="auto" if latest_decision["repo_rate_change_bps"] else "off",
     )
 
     vote = (
@@ -138,14 +172,17 @@ def _render_hero(latest_doc: dict, latest_decision: dict | None, prior_decision:
     cols[1].metric("MPC Vote", vote)
 
     stance_label = latest_decision.get("stance_label") or "neutral"
+    stance_text = stance_label.replace("_", " ")
     prior_stance = (prior_decision or {}).get("stance_label")
+    stance_changed = bool(prior_stance and prior_stance != stance_label)
     transition = (
-        f"{(prior_stance or stance_label).replace('_', ' ')} → "
-        f"{stance_label.replace('_', ' ')}"
-        if prior_stance and prior_stance != stance_label
-        else stance_label.replace('_', ' ')
+        f"{prior_stance.replace('_', ' ')} → {stance_text}"
+        if stance_changed else "unchanged"
     )
-    cols[2].metric("Stance", stance_label.replace("_", " ").title(), transition)
+    cols[2].metric(
+        "Stance", stance_text.title(), transition,
+        delta_color="off", delta_arrow="off",
+    )
 
     cols[3].metric("Meeting", latest_decision["meeting_date"])
 
@@ -158,18 +195,28 @@ def _render_hero(latest_doc: dict, latest_decision: dict | None, prior_decision:
 
     # Headline lede line for analyst copy
     bps = latest_decision["repo_rate_change_bps"]
-    bps_phrase = (
-        "kept unchanged" if bps == 0
-        else f"raised by {abs(bps)} basis points"
-        if bps > 0 else f"reduced by {abs(bps)} basis points"
+    rate = f"**{latest_decision['repo_rate']:.2f}%**"
+    if bps == 0:
+        action = f"**RBI kept** the policy repo rate **unchanged** at {rate}"
+    elif bps > 0:
+        action = f"**RBI raised** the policy repo rate by **{abs(bps)} basis points** to {rate}"
+    else:
+        action = f"**RBI cut** the policy repo rate by **{abs(bps)} basis points** to {rate}"
+
+    if latest_decision.get("vote_for") is None:
+        # Statements often give no split; the Minutes (two weeks later) do.
+        vote_clause = " (vote split not yet published)"
+    else:
+        vote_clause = f" on a **{vote}** vote"
+        names = _dissenters(latest_decision)
+        if names:
+            vote_clause += f" ({', '.join(names)} dissenting)"
+
+    stance_clause = (
+        f"changing its stance from {prior_stance.replace('_', ' ')} to **{stance_text}**"
+        if stance_changed else f"keeping its **{stance_text}** stance"
     )
-    lede = (
-        f"**RBI {bps_phrase}** the policy repo rate at "
-        f"**{latest_decision['repo_rate']:.2f}%** with a **{vote}** vote, "
-        f"maintaining a **{stance_label.replace('_', ' ')}** stance "
-        f"({latest_decision['meeting_date']})."
-    )
-    st.info(lede)
+    st.info(f"{action}{vote_clause}, {stance_clause} ({latest_decision['meeting_date']}).")
 
 
 def _format_change(bps: int) -> str | None:
@@ -187,7 +234,10 @@ def _render_archetype_badge(
     if latest_decision is None:
         return
 
-    archetype = classify_statement(latest_decision, prior_decision)
+    archetype = classify_statement(
+        latest_decision, prior_decision,
+        dissent_count=latest_decision.get("vote_against") or 0,
+    )
     match = find_most_similar_meeting(
         archetype, history,
         current_decision=latest_decision,
@@ -240,7 +290,7 @@ def _build_similarity_phrase(match) -> str:
             "<span style='color: #888;'>"
             "<b>No clear historical match.</b> "
             "This MPC reads as a fresh combination of signals — no prior "
-            "meeting in our 9-year corpus is close enough to call out."
+            "meeting in the corpus (Oct 2016 onwards) is close enough to call out."
             "</span>"
         )
 
@@ -288,7 +338,7 @@ def _render_macro_callout(latest_decision: dict | None) -> None:
             "Latest CPI",
             f"{cpi_yoy:.2f}%",
             cpi.get("reference_month"),
-            delta_color="off",
+            delta_color="off", delta_arrow="off",
         )
     if cpi_proj is not None and cpi_yoy is not None:
         delta = cpi_yoy - cpi_proj
@@ -303,7 +353,7 @@ def _render_macro_callout(latest_decision: dict | None) -> None:
             "Latest IIP",
             f"{iip_yoy:.1f}%",
             iip.get("reference_month"),
-            delta_color="off",
+            delta_color="off", delta_arrow="off",
         )
     with cols[3]:
         st.caption(
@@ -326,7 +376,8 @@ def _render_what_changed(latest_doc: dict, prior_doc: dict | None) -> None:
         return
 
     st.markdown(
-        f"**Comparing** {prior_doc['published_at']} → {latest_doc['published_at']}"
+        f"**Comparing Governor's Statements:** {prior_doc['published_at']} → "
+        f"{latest_doc['published_at']}"
     )
 
     # ─── Theme-grouped diff (Phase 2) + theme-archetype matching (F5) ──────
@@ -575,19 +626,46 @@ def _render_projections(history: list[dict]) -> None:
         st.info("No projection data yet.")
         return
 
+    def _cell(row: dict, prev: dict | None, kind: str) -> tuple[str, str]:
+        """(value, revision vs the prior meeting) for one projection."""
+        value = row.get(f"{kind}_projection_curr_value")
+        fy = row.get(f"{kind}_projection_curr_fy")
+        if value is None:
+            return "—", ""
+        shown = f"{value:.1f}% ({fy})" if fy else f"{value:.1f}%"
+        prev_value = (prev or {}).get(f"{kind}_projection_curr_value")
+        prev_fy = (prev or {}).get(f"{kind}_projection_curr_fy")
+        # A revision only means something within the same fiscal year.
+        if prev_value is None or prev_fy != fy:
+            return shown, "new FY" if prev_fy and prev_fy != fy else ""
+        delta = round(value - prev_value, 2)
+        if abs(delta) < 0.05:
+            return shown, "unchanged"
+        return shown, f"{'▲' if delta > 0 else '▼'} {delta:+.1f}pp"
+
     rows = []
-    for d in history:
+    for i, d in enumerate(history):
+        prev = history[i - 1] if i > 0 else None
+        gdp, gdp_rev = _cell(d, prev, "gdp")
+        cpi, cpi_rev = _cell(d, prev, "cpi")
         rows.append({
-            "Meeting":     d["meeting_date"],
-            "Repo Rate":   f"{d['repo_rate']:.2f}%",
-            "Vote":        f"{d['vote_for']}-{d['vote_against']}" if d["vote_for"] is not None else "—",
-            "Stance":      d["stance_label"].replace("_", " ").title(),
-            "GDP FY":      d.get("gdp_projection_curr_fy") or "—",
-            "GDP %":       d.get("gdp_projection_curr_value") or "—",
-            "CPI FY":      d.get("cpi_projection_curr_fy") or "—",
-            "CPI %":       d.get("cpi_projection_curr_value") or "—",
+            "Meeting":      d["meeting_date"],
+            "Repo Rate":    f"{d['repo_rate']:.2f}%",
+            "Vote":         f"{d['vote_for']}-{d['vote_against']}" if d["vote_for"] is not None else "—",
+            "Stance":       d["stance_label"].replace("_", " ").title(),
+            "GDP growth":   gdp,
+            "GDP revision": gdp_rev,
+            "CPI inflation": cpi,
+            "CPI revision": cpi_rev,
         })
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    rows.reverse()  # newest meeting first
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.caption(
+        "Full-year projections as stated in each Governor's Statement. "
+        "Revisions compare with the previous meeting and are shown only when "
+        "both refer to the same fiscal year. February statements carry two "
+        "years; the year ahead is shown."
+    )
 
 
 # ─── Stance Time Series tab ──────────────────────────────────────────────────
@@ -602,14 +680,27 @@ def _render_time_series(history: list[dict]) -> None:
     df["meeting_date"] = pd.to_datetime(df["meeting_date"])
     df = df.set_index("meeting_date")
 
-    if "repo_rate" in df.columns:
-        st.line_chart(df["repo_rate"])
+    st.line_chart(df["repo_rate"].rename("Repo rate (%)"))
+    st.caption(
+        f"{len(df)} MPC meetings, {df.index.min():%b %Y} to {df.index.max():%b %Y}. "
+        "Meetings before Aug 2020 are read from the Resolution reproduced in "
+        "the Minutes, as RBI published no Governor's Statement then."
+    )
 
-    # Stance label time series
-    st.subheader("Stance over time")
-    stance_df = df[["stance_label"]].copy()
-    stance_df["stance_label"] = stance_df["stance_label"].astype(str)
-    st.dataframe(stance_df, use_container_width=True)
+    # Stance and vote, newest first
+    st.subheader("Stance and vote over time")
+    table = pd.DataFrame({
+        "Meeting": [d["meeting_date"] for d in history],
+        "Repo rate": [f"{d['repo_rate']:.2f}%" for d in history],
+        "Move": [_format_change(d["repo_rate_change_bps"] or 0) for d in history],
+        "Stance": [d["stance_label"].replace("_", " ").title() for d in history],
+        "Vote": [
+            f"{d['vote_for']}-{d['vote_against']}" if d["vote_for"] is not None else "—"
+            for d in history
+        ],
+        "Dissent": [", ".join(_dissenters(d)) or "—" for d in history],
+    }).iloc[::-1]
+    st.dataframe(table, width="stretch", hide_index=True)
 
 
 # ─── Document Feed tab ───────────────────────────────────────────────────────
@@ -629,11 +720,20 @@ def _render_member_views(latest_decision: dict | None) -> None:
         )
         return
 
-    # Latest meeting member roster
-    if latest_decision and latest_decision.get("meeting_date"):
-        members = store.get_for_meeting(latest_decision["meeting_date"])
-    else:
-        members = []
+    # Latest meeting member roster. The Minutes come out two weeks after the
+    # decision, so until then show the most recent meeting that has them
+    # rather than an empty table.
+    latest_meeting = (latest_decision or {}).get("meeting_date")
+    members = store.get_for_meeting(latest_meeting) if latest_meeting else []
+    if not members:
+        fallback = store.latest_meeting_date()
+        members = store.get_for_meeting(fallback) if fallback else []
+        if members and latest_meeting:
+            st.info(
+                f"Minutes for the {latest_meeting} meeting are not published yet "
+                f"(RBI releases them two weeks after the decision). Showing the "
+                f"{fallback} meeting."
+            )
 
     if members:
         st.subheader(f"Member views — {members[0].get('meeting_date', '')}")
@@ -646,11 +746,20 @@ def _render_member_views(latest_decision: dict | None) -> None:
                 "Stance score": (
                     f"{m['stance_score']:+.2f}" if m.get("stance_score") is not None else "—"
                 ),
-                "Inflation read": (m.get("inflation_label") or "—").replace("_", " ").title(),
-                "Growth read":    (m.get("growth_label") or "—").replace("_", " ").title(),
+                "Inflation read": (
+                    describe_read("inflation_assessment", m.get("inflation_label")) or "—"
+                ).capitalize(),
+                "Growth read": (
+                    describe_read("growth_assessment", m.get("growth_label")) or "—"
+                ).capitalize(),
             })
         st.dataframe(
-            pd.DataFrame(rows), use_container_width=True, hide_index=True,
+            pd.DataFrame(rows), width="stretch", hide_index=True,
+        )
+        st.caption(
+            "Vote is the vote on the rate resolution; a member who voted for a "
+            "different-sized move is shown as No. Stance, inflation and growth "
+            "reads come from the language of each member's written statement."
         )
 
         # Reveal individual statements (long-form audit)
@@ -672,12 +781,17 @@ def _render_member_views(latest_decision: dict | None) -> None:
             columns="meeting_date",
             values="stance_pretty",
             aggfunc="first",
-        ).fillna("—")
-        st.dataframe(pivot, use_container_width=True)
+        ).fillna("")
+        # Newest meetings first, and current members at the top.
+        pivot = pivot[sorted(pivot.columns, reverse=True)]
+        last_seen = df.groupby("member_name")["meeting_date"].max()
+        pivot = pivot.loc[last_seen.sort_values(ascending=False).index]
+        pivot.index.name = "Member"
+        st.dataframe(pivot, width="stretch")
         st.caption(
-            "One row per MPC member, one column per meeting. Blanks indicate "
-            "either the member wasn't on the committee or their statement "
-            "didn't trigger any stance phrase."
+            "One row per MPC member, one column per meeting, newest first. "
+            "A dash means the member's statement used none of the tracked "
+            "stance phrases; a blank means they were not on the committee."
         )
 
 
@@ -738,7 +852,7 @@ def _render_ask_the_data() -> None:
     cols = st.columns(3)
     for i, q in enumerate(suggestions):
         with cols[i % 3]:
-            if st.button(q, key=f"sq_{int(layman)}_{i}", use_container_width=True):
+            if st.button(q, key=f"sq_{int(layman)}_{i}", width="stretch"):
                 st.session_state["query_input"] = q
                 st.rerun()
 
@@ -805,7 +919,7 @@ def _render_ask_the_data() -> None:
         cols_to_show = [c for c in ("Document", "Date", "RBI Passage") if c in df.columns]
     else:
         cols_to_show = [c for c in ("chunk_id", "title", "published_at", "text") if c in df.columns]
-    st.dataframe(df[cols_to_show], use_container_width=True, hide_index=True)
+    st.dataframe(df[cols_to_show], width="stretch", hide_index=True)
 
 
 # ─── Glossary tab (visual cards + 'How does RBI affect me?') ─────────────────
@@ -903,11 +1017,27 @@ def _render_glossary_tab() -> None:
         )
 
 
+class _SpeechFeedUnavailable(Exception):
+    """Raised so st.cache_data does not store a failed fetch."""
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
-def _cached_speech_listing() -> list[dict]:
-    """1-hour cache so we don't hammer RBI's RSS endpoint on every rerun."""
+def _fetch_speech_listing_cached() -> list[dict]:
     from scrapers.rbi_speech import fetch_speech_listing
-    return fetch_speech_listing()
+    items = fetch_speech_listing()
+    if not items:
+        raise _SpeechFeedUnavailable()
+    return items
+
+
+def _cached_speech_listing() -> list[dict]:
+    """1-hour cache so we don't hammer RBI's RSS endpoint on every rerun.
+    Only successful fetches are cached — an empty result would otherwise show
+    "could not fetch" for the next hour after one transient failure."""
+    try:
+        return _fetch_speech_listing_cached()
+    except _SpeechFeedUnavailable:
+        return []
 
 
 def _render_speech_feed() -> None:
@@ -938,7 +1068,8 @@ def _render_speech_feed() -> None:
         with st.container(border=True):
             left, right = st.columns([3, 1])
             with left:
-                st.markdown(f"**{item['title'][:140]}**")
+                title = item["title"].rstrip(" -")
+                st.markdown(f"**{title[:200]}{'…' if len(title) > 200 else ''}**")
                 st.caption(item.get("pub_date") or "")
             with right:
                 if item.get("link"):
@@ -958,7 +1089,7 @@ def _render_feed(docs: CommunicationStore) -> None:
                 st.markdown(f"**{row['title']}**")
                 st.caption(
                     f"{row['document_type']} · {row['published_at']} · "
-                    f"{row.get('speaker') or 'Unknown'}"
+                    f"{row.get('speaker') or 'MPC members'}"
                 )
                 st.write((row.get("summary") or "")[:300])
                 if row.get("url"):
@@ -973,20 +1104,16 @@ def _render_feed(docs: CommunicationStore) -> None:
 
 # ─── AI Brief tab ────────────────────────────────────────────────────────────
 
-def _render_brief(latest_doc: dict) -> None:
+def _render_brief(
+    latest_doc: dict, decision: dict | None, prior: dict | None,
+) -> None:
     st.subheader(f"AI Brief: {latest_doc['title']}")
 
     # In Plain English mode, render the deterministic lay-reader summary
     # alongside the analyst-style brief. No LLM call, no API cost.
-    if is_plain():
-        decision = MPCDecisionStore().get_latest()
-        prior = (
-            MPCDecisionStore().get_previous(decision["meeting_date"])
-            if decision else None
-        )
-        if decision:
-            st.markdown("##### What this means, plainly")
-            st.info(render_plain_summary(decision, prior))
+    if is_plain() and decision:
+        st.markdown("##### What this means, plainly")
+        st.info(render_plain_summary(decision, prior))
 
     st.warning(
         "**DRAFT — verify before publishing.** This brief is generated by an LLM "
@@ -1014,19 +1141,23 @@ def _render_brief(latest_doc: dict) -> None:
         with st.spinner("Generating ..."):
             try:
                 signal = analyze_communication(latest_doc["full_text"])
-                # Decisions store has the structured numeric fields the prompt expects
-                latest_decision = MPCDecisionStore().get_latest() or {}
+                decision = decision or {}
                 doc_for_brief = {
                     **latest_doc,
                     **signal.to_record(),
-                    "repo_rate":            latest_decision.get("repo_rate"),
-                    "repo_rate_change_bps": latest_decision.get("repo_rate_change_bps"),
-                    "vote_for":             latest_decision.get("vote_for"),
-                    "vote_against":         latest_decision.get("vote_against"),
-                    "gdp_projection_curr_value": latest_decision.get("gdp_projection_curr_value"),
-                    "gdp_projection_curr_fy":    latest_decision.get("gdp_projection_curr_fy"),
-                    "cpi_projection_curr_value": latest_decision.get("cpi_projection_curr_value"),
-                    "cpi_projection_curr_fy":    latest_decision.get("cpi_projection_curr_fy"),
+                    # The decision row carries RBI's own stance wording and,
+                    # once the Minutes are in, the vote and the dissenters.
+                    "policy_stance":        decision.get("stance_label"),
+                    "repo_rate":            decision.get("repo_rate"),
+                    "repo_rate_change_bps": decision.get("repo_rate_change_bps"),
+                    "vote_for":             decision.get("vote_for"),
+                    "vote_against":         decision.get("vote_against"),
+                    "dissenters":           _dissenters(decision),
+                    "gdp_projection_curr_value": decision.get("gdp_projection_curr_value"),
+                    "gdp_projection_curr_fy":    decision.get("gdp_projection_curr_fy"),
+                    "cpi_projection_curr_value": decision.get("cpi_projection_curr_value"),
+                    "cpi_projection_curr_fy":    decision.get("cpi_projection_curr_fy"),
+                    "prior":                prior,
                 }
                 brief_text = generate_communication_brief(doc_for_brief)
             except EnvironmentError as exc:

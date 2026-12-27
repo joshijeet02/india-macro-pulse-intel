@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
-from typing import Iterable
+from typing import Optional
 
+from db import schema as _schema
 from db.store import ChunkStore, CommunicationStore, MemberViewStore, MPCDecisionStore
 from engine.chunker import chunk_document
-from engine.minutes_extractor import analyze_minutes
+from engine.minutes_extractor import analyze_minutes, meeting_date_from_title
 from engine.mpc_extractor import extract_mpc_decision
 from engine.stance_engine import analyze_communication
 from scrapers.rbi_resolution import extract_press_release
@@ -28,6 +30,12 @@ log = logging.getLogger(__name__)
 
 FIXTURE_DIR = Path(__file__).parent.parent / "tests" / "fixtures" / "html"
 UPDATES_PATH = Path(__file__).parent.parent / "data" / "rbi_communications.json"
+
+# Bump when the extractors or the seeding logic change in a way that alters
+# what lands in the database. needs_seed() compares this (plus the sidecar's
+# size and mtime) with what the database was last built from, so an existing
+# local rbi_comms.db is rebuilt instead of serving stale decisions.
+SEED_VERSION = "2026-12-27.2"
 
 # Each seed entry:
 #   - prid: RBI's internal Press Release ID
@@ -78,6 +86,92 @@ def _document_type(kind: str) -> str:
     }.get(kind, "Other")
 
 
+_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _meeting_key(date: str | None) -> str | None:
+    """'2026-04-08' → 'Apr-2026'. One label per MPC cycle, shared by the
+    Statement and the Minutes of the same meeting."""
+    if not date or len(date) < 7:
+        return None
+    try:
+        return f"{_MONTH_ABBR[int(date[5:7]) - 1]}-{date[:4]}"
+    except (ValueError, IndexError):
+        return None
+
+
+def _summary(full_text: str, fallback: str = "") -> str:
+    """First substantive paragraph. The opening line of a Governor's Statement
+    is a greeting ("Good morning and Namaskar."), which made a useless card."""
+    for para in full_text.split("\n\n"):
+        para = para.strip()
+        if len(para) >= 160:
+            return para[:300]
+    return fallback or full_text[:300]
+
+
+def _persist(
+    *,
+    doc_id: str,
+    kind: str,
+    document_type: str,
+    published_at: str,
+    title: str,
+    url: str,
+    summary: str,
+    full_text: str,
+    speaker: Optional[str] = None,
+) -> Optional[dict]:
+    """
+    Store one document, index it for search and — for a Statement — derive its
+    mpc_decisions row. Returns the Minutes record to analyse in the second
+    pass, or None for every other kind.
+
+    Stance signals and the decision are derived from the text here rather
+    than read from a stored copy: the JSON sidecar keeps what the extractors
+    produced on the day a document was ingested, so every later extractor fix
+    would otherwise never reach the documents already in the corpus.
+    """
+    signal = analyze_communication(full_text)
+    is_minutes = document_type == "MPC Minutes"
+    meeting_date = (
+        (meeting_date_from_title(title) if is_minutes else None) or published_at
+    )
+
+    CommunicationStore().upsert({
+        "doc_id":        doc_id,
+        "series_key":    f"mpc:{kind}",
+        "meeting_key":   _meeting_key(meeting_date),
+        "published_at":  published_at,
+        "document_type": document_type,
+        "title":         title,
+        "speaker":       speaker if speaker is not None else (
+            None if is_minutes else "Governor"
+        ),
+        "url":           url,
+        "source":        "RBI",
+        "summary":       _summary(full_text, summary),
+        "full_text":     full_text,
+        **signal.to_record(),
+    })
+
+    # Chunk the full text and index for FTS5 retrieval (powers Query mode).
+    ChunkStore().insert_chunks(chunk_document(doc_id, full_text, max_chars=1400))
+
+    if document_type == "MPC Statement":
+        decision = extract_mpc_decision(full_text, publication_date=published_at)
+        if decision.get("repo_rate") is not None:
+            MPCDecisionStore().upsert({**decision, "doc_id": doc_id})
+
+    if is_minutes:
+        return {
+            "doc_id": doc_id, "title": title,
+            "published_at": published_at, "full_text": full_text,
+        }
+    return None
+
+
 def _seed_one(entry: dict) -> tuple[bool, str]:
     """Parse one fixture and persist it. Returns (success, reason)."""
     html = _load_fixture(entry["fixture"])
@@ -85,94 +179,21 @@ def _seed_one(entry: dict) -> tuple[bool, str]:
     if not parsed:
         return False, f"parse failed for {entry['fixture']}"
 
-    full_text = parsed["full_text"]
-    decision = extract_mpc_decision(full_text, publication_date=parsed["publication_date"])
-    signal = analyze_communication(full_text)
-
     doc_id = f"rbi-pr-{entry['prid']}"
-    url = f"https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid={entry['prid']}"
-
-    document = {
-        "doc_id":          doc_id,
-        "series_key":      f"mpc:{entry['kind']}",
-        "meeting_key":     entry["meeting_key"],
-        "published_at":    parsed["publication_date"],
-        "document_type":   _document_type(entry["kind"]),
-        "title":           parsed["title"],
-        "speaker":         entry.get("speaker"),
-        "url":             url,
-        "source":          "RBI",
-        "summary":         (parsed["paragraphs"][0][:300] if parsed["paragraphs"] else ""),
-        "full_text":       full_text,
-        **signal.to_record(),
-    }
-
-    CommunicationStore().upsert(document)
-
-    # Chunk the full text and index for FTS5 retrieval (powers Query mode).
-    chunks = chunk_document(doc_id, full_text, max_chars=1400)
-    ChunkStore().insert_chunks(chunks)
-
-    # Persist the structured mpc_decisions row only if we got a real repo rate.
-    if entry["kind"] == "mpc_statement" and decision.get("repo_rate") is not None:
-        decision_record = {**decision, "doc_id": doc_id}
-        MPCDecisionStore().upsert(decision_record)
-
-    # For Minutes documents, do per-member analysis and upsert into the
-    # mpc_member_views table. The meeting_date for Minutes is its publication
-    # date, but we need to align with the underlying MPC meeting — use the
-    # meeting_key (e.g. "Apr-2026") to find the matching Statement's meeting
-    # date for member-view association. Fall back to publication_date.
-    if entry["kind"] == "mpc_minutes":
-        analysis = analyze_minutes(full_text, parsed["publication_date"])
-        meeting_date = _meeting_key_to_date(entry.get("meeting_key")) or parsed["publication_date"]
-        members_payload = [
-            {
-                "member_name":      m.name,
-                "honorific":        m.honorific,
-                "vote":             m.vote,
-                "stance_label":     m.stance_label,
-                "stance_score":     m.stance_score,
-                "inflation_label":  m.inflation_label,
-                "growth_label":     m.growth_label,
-                "statement_excerpt": m.statement[:1500],
-            }
-            for m in analysis.members
-        ]
-        MemberViewStore().upsert_many(meeting_date, members_payload)
-
+    minutes = _persist(
+        doc_id=doc_id,
+        kind=entry["kind"],
+        document_type=_document_type(entry["kind"]),
+        published_at=parsed["publication_date"],
+        title=parsed["title"],
+        url=f"https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid={entry['prid']}",
+        summary=(parsed["paragraphs"][0][:300] if parsed["paragraphs"] else ""),
+        full_text=parsed["full_text"],
+        speaker=entry.get("speaker"),
+    )
+    if minutes:
+        _seed_minutes(minutes)
     return True, doc_id
-
-
-# Map meeting_key like "Apr-2026" → an approximate meeting date for member-view
-# linkage. Uses the canonical first-Tuesday-ish heuristic; the seed-level Statement
-# fixture already has the exact date so this only matters when the Minutes is
-# loaded WITHOUT its corresponding Statement.
-_MONTHS = {
-    "Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05", "Jun": "06",
-    "Jul": "07", "Aug": "08", "Sep": "09", "Oct": "10", "Nov": "11", "Dec": "12",
-}
-
-
-def _meeting_key_to_date(meeting_key: str | None) -> str | None:
-    """'Apr-2026' → '2026-04-08' (heuristic; exact dates set by Statement fixture)."""
-    if not meeting_key:
-        return None
-    try:
-        mon, year = meeting_key.split("-")
-        m = _MONTHS.get(mon[:3].title())
-        if not m:
-            return None
-        # Look up the actual Statement publication_date from MPCDecisionStore
-        from db.store import MPCDecisionStore
-        for d in MPCDecisionStore().get_history(limit=24):
-            md = d.get("meeting_date") or ""
-            if md.startswith(f"{year}-{m}"):
-                return md
-        # Fall back
-        return f"{year}-{m}-08"
-    except (ValueError, KeyError):
-        return None
 
 
 def _seed_from_json_sidecar() -> int:
@@ -189,83 +210,98 @@ def _seed_from_json_sidecar() -> int:
         return 0
 
     documents = data.get("documents") or []
-    docs_store = CommunicationStore()
-    decisions_store = MPCDecisionStore()
-    chunks_store = ChunkStore()
-    members_store = MemberViewStore()
     count = 0
 
-    # First pass — persist Communications + Decisions for every doc. Doing
-    # this in two passes (Statements first, then Minutes) lets the second
-    # pass align each Minutes' member rows to the underlying meeting_date
-    # the Statement already wrote into mpc_decisions.
+    # First pass — every document, with Statements writing mpc_decisions.
+    # Minutes are analysed in a second pass so each one can be reconciled
+    # with the decision row its meeting's Statement has already written.
     minutes_to_process: list[dict] = []
     for d in documents:
-        if not all(k in d for k in ("doc_id", "published_at", "title", "full_text")):
+        if not all(k in d for k in ("doc_id", "published_at", "title", "full_text", "url")):
             continue
-        document = {
-            "doc_id":          d["doc_id"],
-            "series_key":      f"mpc:{d.get('kind') or 'mpc_statement'}",
-            "meeting_key":     d.get("published_at", "")[:7],  # YYYY-MM
-            "published_at":    d["published_at"],
-            "document_type":   d.get("document_type") or "MPC Statement",
-            "title":           d["title"],
-            "speaker":         d.get("speaker") or "Governor",
-            "url":             d["url"],
-            "source":          "RBI",
-            "summary":         d.get("summary", ""),
-            "full_text":       d["full_text"],
-            **(d.get("signal") or {}),
-        }
-        docs_store.upsert(document)
-
-        # Chunk + FTS5-index the full text so Query mode finds these docs.
-        # Without this, the backfilled corpus wouldn't be searchable —
-        # the post-Phase-3 corpus would advertise depth that Query mode
-        # couldn't actually serve.
-        chunks = chunk_document(d["doc_id"], d["full_text"], max_chars=1400)
-        chunks_store.insert_chunks(chunks)
-
-        decision = d.get("decision")
-        if decision and decision.get("repo_rate") is not None:
-            decisions_store.upsert({**decision, "doc_id": d["doc_id"]})
-
-        if d.get("document_type") == "MPC Minutes":
-            minutes_to_process.append(d)
-
+        kind = d.get("kind") or "mpc_statement"
+        minutes = _persist(
+            doc_id=d["doc_id"],
+            kind=kind,
+            document_type=d.get("document_type") or _document_type(kind),
+            published_at=d["published_at"],
+            title=d["title"],
+            url=d["url"],
+            summary=d.get("summary", ""),
+            full_text=d["full_text"],
+            speaker=d.get("speaker"),
+        )
+        if minutes:
+            minutes_to_process.append(minutes)
         count += 1
 
     # Second pass — per-member analysis on every Minutes document. Without
     # this, the historical corpus (Oct 2016 – early 2025 Minutes that live
     # in the JSON sidecar rather than the bundled fixtures) is invisible to
     # the per-member view, the cross-meeting stance heatmap, and the dissent
-    # tracker. Most consequentially, Prof. Jayanth R. Varma's entire dissent
-    # record (Dec 2022 + Feb 2023 rate dissents) silently disappears.
+    # tracker.
     for d in minutes_to_process:
-        meeting_date = _resolve_minutes_meeting_date(d, decisions_store)
         try:
-            analysis = analyze_minutes(d["full_text"], meeting_date)
-        except Exception as exc:  # never block boot on a bad fixture
-            log.warning(f"analyze_minutes failed for {d.get('doc_id')}: {exc}")
-            continue
-        if not analysis.members:
-            continue
-        payload = [
-            {
-                "member_name":       m.name,
-                "honorific":         m.honorific,
-                "vote":              m.vote,
-                "stance_label":      m.stance_label,
-                "stance_score":      m.stance_score,
-                "inflation_label":   m.inflation_label,
-                "growth_label":      m.growth_label,
-                "statement_excerpt": m.statement[:1500],
-            }
-            for m in analysis.members
-        ]
-        members_store.upsert_many(meeting_date, payload)
+            _seed_minutes(d)
+        except Exception as exc:  # never block boot on one bad document
+            log.warning(f"Minutes analysis failed for {d.get('doc_id')}: {exc}")
 
     return count
+
+
+def _seed_minutes(minutes_doc: dict) -> None:
+    """
+    Per-member analysis for one Minutes document, plus reconciliation of the
+    meeting's mpc_decisions row with the vote table.
+
+    The vote table in the Minutes is the authoritative record of the rate
+    vote. Statements often do not state the split at all ("the MPC voted to
+    increase the policy repo rate by 50 basis points"), so once the Minutes
+    are in, their count and the names of the dissenters replace whatever the
+    Statement yielded. For meetings with no Statement in the corpus (2016 to
+    mid-2020, when RBI published a Resolution instead), the decision row is
+    built from the Resolution text that the Minutes reproduce.
+    """
+    decisions_store = MPCDecisionStore()
+    meeting_date = _resolve_minutes_meeting_date(minutes_doc, decisions_store)
+    analysis = analyze_minutes(minutes_doc["full_text"], meeting_date)
+    if not analysis.members:
+        return
+
+    MemberViewStore().upsert_many(meeting_date, [
+        {
+            "member_name":       m.name,
+            "honorific":         m.honorific,
+            "vote":              m.vote,
+            "stance_label":      m.stance_label,
+            "stance_score":      m.stance_score,
+            "inflation_label":   m.inflation_label,
+            "growth_label":      m.growth_label,
+            "statement_excerpt": m.statement[:1500],
+        }
+        for m in analysis.members
+    ])
+
+    decision = decisions_store.get(meeting_date)
+    if decision is None:
+        # Only the Resolution section (everything before the vote table) is
+        # the committee's voice; the member statements that follow argue for
+        # other stances and would mislead the stance extractor.
+        text = minutes_doc["full_text"]
+        cut = text.find("Voting on the Resolution")
+        derived = extract_mpc_decision(
+            text[:cut] if cut > 0 else text, publication_date=meeting_date
+        )
+        if derived.get("repo_rate") is None:
+            return
+        decision = {**derived, "doc_id": minutes_doc["doc_id"]}
+
+    votes = [m.vote for m in analysis.members]
+    if len(votes) >= 4 and all(v in ("Yes", "No") for v in votes):
+        decision["vote_for"] = votes.count("Yes")
+        decision["vote_against"] = votes.count("No")
+        decision["dissenting_members"] = json.dumps(analysis.dissenting_members)
+    decisions_store.upsert(decision)
 
 
 def _resolve_minutes_meeting_date(
@@ -274,24 +310,83 @@ def _resolve_minutes_meeting_date(
     """
     Map a Minutes document to the underlying MPC meeting_date.
 
-    The Minutes are published ~2 weeks after the meeting; the Statement (which
-    populates mpc_decisions.meeting_date) is published on the meeting's last
-    day. We look up the Statement with the closest meeting_date in the same
-    calendar month and reuse it, so per-member rows join cleanly to decisions.
+    The title states the meeting dates ("Minutes of the Monetary Policy
+    Committee Meeting, September 28 to 30, 2022"), and the final day is the
+    decision date the Statement is published on — so the title gives an exact
+    join key. Matching on calendar month instead (the previous approach) left
+    the Sep 2022 Minutes, published on 14 October, attached to no meeting.
 
-    Falls back to the Minutes' own published_at when no matching Statement
-    exists in the store yet.
+    Falls back to a Statement in the Minutes' publication month, then to the
+    publication date itself, when the title carries no date.
     """
+    from_title = meeting_date_from_title(minutes_doc.get("title") or "")
+    if from_title:
+        return from_title
     pub = minutes_doc.get("published_at") or ""
     year_month = pub[:7]
     if not year_month:
         return pub or ""
-    # Scan recent decisions for one in the same year-month
     for row in decisions_store.get_history(limit=200):
         md = row.get("meeting_date") or ""
         if md.startswith(year_month):
             return md
     return pub
+
+
+# ─── Boot-time freshness ─────────────────────────────────────────────────────
+
+def _fingerprint() -> str:
+    """What the database should have been built from."""
+    try:
+        st = UPDATES_PATH.stat()
+        sidecar = f"{st.st_size}:{st.st_mtime_ns}"
+    except OSError:
+        sidecar = "absent"
+    return f"{SEED_VERSION}|{sidecar}"
+
+
+def needs_seed() -> bool:
+    """
+    True when the database is empty or was built from an older sidecar or an
+    older version of the extractors. Cheap enough to call on every rerun.
+    """
+    try:
+        conn = sqlite3.connect(_schema.DB_PATH)
+        try:
+            row = conn.execute(
+                "SELECT value FROM seed_meta WHERE key = 'fingerprint'"
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return True
+    return row is None or row[0] != _fingerprint()
+
+
+def _reset_derived_tables() -> None:
+    """mpc_decisions and mpc_member_views are derived entirely from document
+    text, so a re-seed rebuilds them from scratch. That drops rows keyed on a
+    meeting date that an earlier version of the seeder got wrong."""
+    conn = sqlite3.connect(_schema.DB_PATH)
+    try:
+        conn.execute("DELETE FROM mpc_member_views")
+        conn.execute("DELETE FROM mpc_decisions")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _record_fingerprint() -> None:
+    conn = sqlite3.connect(_schema.DB_PATH)
+    try:
+        conn.execute(
+            "INSERT INTO seed_meta (key, value) VALUES ('fingerprint', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (_fingerprint(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def seed() -> None:
@@ -300,6 +395,7 @@ def seed() -> None:
     historical baseline), then JSON sidecar (autonomous additions). Sidecar
     entries with the same doc_id override fixture entries.
     """
+    _reset_derived_tables()
     log.info("Seeding RBI communications from fixtures...")
     for entry in SEED_DOCUMENTS:
         ok, info = _seed_one(entry)
@@ -309,6 +405,7 @@ def seed() -> None:
     json_count = _seed_from_json_sidecar()
     if json_count:
         log.info(f"Merged {json_count} record(s) from JSON sidecar")
+    _record_fingerprint()
 
 
 if __name__ == "__main__":

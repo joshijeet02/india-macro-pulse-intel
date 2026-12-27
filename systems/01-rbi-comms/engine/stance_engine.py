@@ -151,6 +151,42 @@ def _label_from_score(score: float) -> str:
     return "neutral"
 
 
+# ─── Reading the labels ─────────────────────────────────────────────────────
+# Every signed dimension is bucketed with the same five labels (hawkish …
+# dovish), but only for the policy stance do those words mean what they say.
+# On growth a positive score means RBI sounds upbeat; on the risk balance a
+# positive score means risks are skewed to the DOWNSIDE (see the sign note in
+# stance_lexicon.RISK_BALANCE). Anything shown to a reader or handed to the
+# LLM should go through describe_read() so "hawkish" is never printed where
+# "strong growth" or "downside risks" is meant.
+_READS = {
+    "growth_assessment": {
+        "hawkish": "strong", "leaning_hawkish": "firm", "neutral": "mixed",
+        "leaning_dovish": "softening", "dovish": "weak",
+    },
+    "inflation_assessment": {
+        "hawkish": "concerned", "leaning_hawkish": "watchful", "neutral": "balanced",
+        "leaning_dovish": "easing", "dovish": "comfortable",
+    },
+    "liquidity_stance": {
+        "hawkish": "tight", "leaning_hawkish": "tightening", "neutral": "neutral",
+        "leaning_dovish": "easy", "dovish": "ample",
+    },
+    "risk_balance": {
+        "hawkish": "tilted to the downside", "leaning_hawkish": "mildly to the downside",
+        "neutral": "balanced",
+        "leaning_dovish": "mildly to the upside", "dovish": "tilted to the upside",
+    },
+}
+
+
+def describe_read(dimension: str, label: Optional[str]) -> Optional[str]:
+    """Translate a bucket label into what it means for that dimension."""
+    if not label:
+        return None
+    return _READS.get(dimension, {}).get(label, label.replace("_", " "))
+
+
 # ─── Public API ──────────────────────────────────────────────────────────────
 
 def analyze_communication(text: str) -> CommunicationSignal:

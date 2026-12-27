@@ -68,8 +68,11 @@ def prepare_search_query(query: str) -> str:
     # Expand any intent triggers to domain terms
     expansions: list[str] = []
     for token in raw_tokens:
-        if token in INTENT_KEYWORDS:
-            expansions.extend(INTENT_KEYWORDS[token])
+        # "dissents" / "votes" / "loans" should trigger the same expansion
+        # as the singular the map is keyed on.
+        key = token if token in INTENT_KEYWORDS else token.rstrip("s")
+        if key in INTENT_KEYWORDS:
+            expansions.extend(INTENT_KEYWORDS[key])
 
     # Direct content tokens (skip stopwords + tiny tokens)
     direct_tokens = [t for t in raw_tokens if len(t) > 2 and t not in STOPWORDS]
@@ -79,6 +82,78 @@ def prepare_search_query(query: str) -> str:
     if not combined:
         return ""
     return " OR ".join(combined)
+
+
+# ─── Time scope ──────────────────────────────────────────────────────────────
+# FTS5 ranks on term frequency alone, so "which dissents appeared in the past
+# year?" used to come back with passages from 2018 and 2020. When a question
+# states a period, retrieval is restricted to documents published in it.
+
+_MONTHS = {
+    m: i + 1 for i, m in enumerate([
+        "january", "february", "march", "april", "may", "june", "july",
+        "august", "september", "october", "november", "december",
+    ])
+}
+_MONTH_ALT = "|".join(_MONTHS)
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "couple": 2, "few": 3,
+}
+_DAYS_PER_MEETING = 62  # the MPC meets every two months
+
+
+def date_window(query: str, today=None) -> tuple[str | None, str | None]:
+    """
+    Return (start, end) ISO dates implied by the question, or (None, None).
+
+      "since February 2025"            → (2025-02-01, None)
+      "at the April 2026 MPC"          → (2026-04-01, 2026-05-31)  meeting + its Minutes
+      "in the past year" / "last year" → (today - 365d, None)
+      "the last three meetings"        → (today - 3 meetings, None)
+      "latest" / "recent" / "will ..." → (today - 2 meetings, None)
+    """
+    from datetime import date, timedelta
+
+    today = today or date.today()
+    q = query.lower()
+
+    m = re.search(rf"since\s+({_MONTH_ALT})\s+(\d{{4}})", q)
+    if m:
+        return f"{int(m.group(2)):04d}-{_MONTHS[m.group(1)]:02d}-01", None
+    m = re.search(r"since\s+(\d{4})", q)
+    if m:
+        return f"{m.group(1)}-01-01", None
+
+    m = re.search(rf"\b({_MONTH_ALT})\s+(\d{{4}})\b", q)
+    if m:
+        year, month = int(m.group(2)), _MONTHS[m.group(1)]
+        # Through the end of the following month, so the Minutes published
+        # two weeks after the meeting are in scope too.
+        end_year, end_month = (year, month + 2) if month <= 10 else (year + 1, month - 10)
+        end = date(end_year, end_month, 1) - timedelta(days=1)
+        return f"{year:04d}-{month:02d}-01", end.isoformat()
+
+    m = re.search(
+        r"(?:past|last)\s+(\d+|one|two|three|four|five|six|couple|few)?\s*"
+        r"(?:of\s+)?(year|month|meeting|mpc|polic)", q,
+    )
+    if m:
+        raw = m.group(1)
+        n = int(raw) if raw and raw.isdigit() else _NUMBER_WORDS.get(raw or "one", 1)
+        days = {"year": 365, "month": 31}.get(m.group(2), _DAYS_PER_MEETING)
+        # +3 weeks so the Minutes of the earliest meeting in scope are included
+        return (today - timedelta(days=n * days + 21)).isoformat(), None
+
+    # Present- and future-tense questions ("Will my EMI go up?", "Are rates
+    # likely to be cut?") are about where policy stands now.
+    if re.search(
+        r"\b(latest|recent|recently|currently|current|now|soon|today|will|"
+        r"likely|going to|next)\b", q,
+    ):
+        return (today - timedelta(days=2 * _DAYS_PER_MEETING + 21)).isoformat(), None
+
+    return None, None
 
 
 def build_context_window(rows: list[dict]) -> str:

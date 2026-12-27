@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import xml.etree.ElementTree as ET
 from typing import Optional
 
@@ -41,11 +42,23 @@ def fetch_speech_listing(timeout: int = 15) -> list[dict]:
     Fetch the RBI Speeches RSS feed and return a list of items:
       [{speech_id, title, link, pub_date}, ...]
     """
-    try:
-        resp = requests.get(SPEECH_RSS, headers=DEFAULT_HEADERS, timeout=timeout)
-        resp.raise_for_status()
-    except requests.RequestException as exc:
-        log.warning(f"speech RSS fetch failed: {exc}")
+    # Ask for XML. DEFAULT_HEADERS advertises "Accept: text/html", which RBI's
+    # front end intermittently answers with 406 Not Acceptable for this feed.
+    headers = {
+        **DEFAULT_HEADERS,
+        "Accept": "application/rss+xml, application/xml, text/xml, */*",
+    }
+    resp = None
+    for attempt in range(3):
+        try:
+            resp = requests.get(SPEECH_RSS, headers=headers, timeout=timeout)
+            resp.raise_for_status()
+            break
+        except requests.RequestException as exc:
+            log.warning(f"speech RSS fetch failed (attempt {attempt + 1}/3): {exc}")
+            resp = None
+            time.sleep(1.0)
+    if resp is None:
         return []
 
     try:

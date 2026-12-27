@@ -6,8 +6,7 @@ import streamlit as st
 sys.path.insert(0, os.path.dirname(__file__))
 
 from db.schema import init_db
-from db.store import CommunicationStore
-from seed.historical_data import seed
+from seed.historical_data import needs_seed, seed
 from ui._mode import render_mode_toggle
 from ui.mpc_view import render_mpc_view
 
@@ -42,8 +41,11 @@ st.markdown(
 )
 
 init_db()
-if CommunicationStore().count() == 0:
-    seed()
+# Rebuild when the database is empty, when the refresh workflow has added
+# documents to the JSON sidecar, or when the extractors have changed.
+if needs_seed():
+    with st.spinner("Loading the RBI corpus…"):
+        seed()
 
 render_mode_toggle()
 

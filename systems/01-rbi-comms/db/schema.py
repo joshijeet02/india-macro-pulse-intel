@@ -130,6 +130,13 @@ CREATE TABLE IF NOT EXISTS mpc_decisions (
     created_at           TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (doc_id) REFERENCES documents(doc_id)
 );
+
+-- Records what the database was last seeded from (see
+-- seed.historical_data.needs_seed) so a stale local DB is rebuilt.
+CREATE TABLE IF NOT EXISTS seed_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 

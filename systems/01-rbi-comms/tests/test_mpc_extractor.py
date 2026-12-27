@@ -142,3 +142,121 @@ def test_combined_extractor_returns_full_record():
     assert record["stance_label"] == "neutral"
     assert record["gdp_projection_curr_value"] == 6.5
     assert record["cpi_projection_curr_value"] == 4.5
+
+
+# ─── Real phrasings the original patterns missed (Dec 2026 audit) ────────────
+
+@pytest.mark.parametrize("text,expected", [
+    # majority stated on the rate
+    ("the MPC decided by a majority of 5 members out of 6 to increase the policy "
+     "repo rate by 35 basis points to 6.25 per cent.", (5, 1)),
+    ("the MPC decided by a majority of five members out of six to increase the "
+     "policy repo rate by 50 basis points to 5.90 per cent.", (5, 1)),
+    ("it decided by a 4 to 2 majority to keep the policy repo rate unchanged at "
+     "6.50 per cent.", (4, 2)),
+    # "decided unanimously" (not "voted unanimously")
+    ("The MPC decided unanimously to increase the policy repo rate by 50 basis "
+     "points to 5.40 per cent.", (6, 0)),
+    # rate vote and stance vote in one sentence: the rate vote wins
+    ("the MPC voted unanimously to maintain status quo with regard to the policy "
+     "repo rate and by a majority of 5 to 1 to retain the accommodative policy "
+     "stance.", (6, 0)),
+])
+def test_vote_split_real_phrasings(text, expected):
+    assert extract_vote_split(text) == expected
+
+
+def test_stance_vote_is_not_reported_as_rate_vote():
+    """Dec 2024: 4-2 on the rate, unanimous on the stance. A stance-only
+    unanimity sentence must not produce a 6-0 rate vote."""
+    text = (
+        "The MPC voted to keep the policy repo rate unchanged at 6.50 per cent. "
+        "The MPC also decided unanimously to continue with the neutral stance."
+    )
+    assert extract_vote_split(text) == (None, None)
+    text = (
+        "it decided by a 4 to 2 majority to keep the policy repo rate unchanged "
+        "at 6.50 per cent. The MPC also decided by a majority of 5 out of 6 "
+        "members to remain focused on withdrawal of accommodation."
+    )
+    assert extract_vote_split(text) == (4, 2)
+
+
+@pytest.mark.parametrize("text,date,fy,value", [
+    ("real GDP growth for 2025-26 is now projected at 6.8 per cent, with Q2 at 7.0",
+     "2025-10-01", "2025-26", 6.8),
+    ("real GDP growth is projected at (-) 7.5 per cent in 2020-21: (+) 0.1 per cent in Q3",
+     "2020-12-04", "2020-21", -7.5),
+    ("the real GDP growth projection for 2022-23 is retained at 7.2 per cent, with Q1",
+     "2022-08-05", "2022-23", 7.2),
+    ("real GDP growth for the next year is projected at 6.7 per cent with Q1 at 6.7",
+     "2025-02-07", "2025-26", 6.7),
+])
+def test_gdp_projection_templates(text, date, fy, value):
+    p = extract_projections(text, date)
+    assert p["gdp_projection_curr_fy"] == fy
+    assert p["gdp_projection_curr_value"] == pytest.approx(value)
+
+
+@pytest.mark.parametrize("text,date,fy,value", [
+    ("CPI inflation for the financial year 2025-26 is now projected at 3.7 per cent",
+     "2025-06-06", "2025-26", 3.7),
+    ("CPI inflation for 2026-27 is projected to be at 5.1 per cent with Q1 at 4.2",
+     "2026-06-05", "2026-27", 5.1),
+    ("inflation is now projected at 6.7 per cent in 2022-23, with Q1 at 7.5 per cent",
+     "2022-06-08", "2022-23", 6.7),
+    ("CPI inflation is projected at 5.4 per cent for the current year (2023-24) with Q4",
+     "2024-02-08", "2023-24", 5.4),
+    ("our latest CPI inflation projections for 2023-24, assuming a normal monsoon, "
+     "is revised to 5.4 per cent", "2023-08-10", "2023-24", 5.4),
+])
+def test_cpi_projection_templates(text, date, fy, value):
+    p = extract_projections(text, date)
+    assert p["cpi_projection_curr_fy"] == fy
+    assert p["cpi_projection_curr_value"] == pytest.approx(value)
+
+
+def test_projection_ignores_quarterly_and_core():
+    text = (
+        "CPI inflation for Q1:2026-27 is projected at 4.5 per cent. "
+        "Core inflation is projected at 4.4 per cent for 2026-27. "
+        "Real GDP growth for Q1:2027-28 is projected at 7.2 per cent."
+    )
+    assert extract_projections(text, "2026-12-04") == {}
+
+
+def test_february_statement_reports_the_year_ahead():
+    text = (
+        "CPI inflation for the current financial year is projected at 4.8 per cent "
+        "with Q4 at 4.4 per cent. Assuming a normal monsoon, CPI inflation for the "
+        "financial year 2025-26 is projected at 4.2 per cent."
+    )
+    p = extract_projections(text, "2025-02-07")
+    assert (p["cpi_projection_curr_fy"], p["cpi_projection_curr_value"]) == ("2025-26", 4.2)
+
+
+@pytest.mark.parametrize("text,label", [
+    ("Hence, the MPC also decided to change the stance from accommodative to neutral.",
+     "neutral"),
+    ("Moreover, it also decided to change the stance from neutral to accommodative.",
+     "accommodative"),
+    ("Further, the MPC decided unanimously to change the stance to ‘neutral’ and to "
+     "remain unambiguously focused on a durable alignment of inflation.", "neutral"),
+    ("The MPC also decided to retain the stance of calibrated tightening.",
+     "calibrated_tightening"),
+    ("The MPC also decided to maintain the neutral monetary policy stance. "
+     "Dr. Ravindra H. Dholakia voted to change the stance from neutral to "
+     "accommodative.", "neutral"),
+])
+def test_stance_from_decision_sentence(text, label):
+    assert extract_stance(text)[0] == label
+
+
+@pytest.mark.parametrize("text,rate,bps", [
+    ("decided to: reduce the policy repo rate under the liquidity adjustment "
+     "facility (LAF) by 25 basis points from 6.5 per cent to 6.25 per cent", 6.25, -25),
+    ("decided to: reduce the policy repo rate under the liquidity adjustment "
+     "facility (LAF) by 40 bps to 4.0 per cent", 4.0, -40),
+])
+def test_repo_rate_older_resolution_phrasings(text, rate, bps):
+    assert extract_repo_rate(text) == (rate, bps)

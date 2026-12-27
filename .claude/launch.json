@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rbi-comms",
+      "runtimeExecutable": "python3.11",
+      "runtimeArgs": ["-m", "streamlit", "run", "systems/01-rbi-comms/app.py", "--server.port", "8598", "--server.headless", "true"],
+      "port": 8598
+    },
+    {
+      "name": "macro-pulse",
+      "runtimeExecutable": "python3.11",
+      "runtimeArgs": ["-m", "streamlit", "run", "systems/02-macro-pulse/app.py", "--server.port", "8599", "--server.headless", "true"],
+      "port": 8599
+    }
+  ]
+}

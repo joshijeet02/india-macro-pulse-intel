@@ -206,6 +206,23 @@ class DocumentStore:
         finally:
             conn.close()
 
+    def get_latest_of_type(self, document_type: str) -> Optional[dict]:
+        conn = _connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT *
+                FROM documents
+                WHERE document_type = ?
+                ORDER BY published_at DESC, id DESC
+                LIMIT 1
+                """,
+                (document_type,),
+            ).fetchone()
+            return self._with_legacy_aliases(row) if row else None
+        finally:
+            conn.close()
+
     def list_recent(self, limit: int = 10) -> list[dict]:
         conn = _connect()
         try:
@@ -288,10 +305,14 @@ class ChunkStore:
         finally:
             conn.close()
 
-    def search(self, fts_query: str, limit: int = 8) -> list[dict]:
+    def search(
+        self, fts_query: str, limit: int = 8,
+        start: Optional[str] = None, end: Optional[str] = None,
+    ) -> list[dict]:
         """
         FTS5 search. Returns chunks joined with their parent document for
-        title + published_at. Empty list if no FTS hits.
+        title + published_at. Empty list if no FTS hits. `start` / `end`
+        (ISO dates) restrict the search to documents published in that span.
         """
         if not fts_query.strip():
             return []
@@ -305,10 +326,12 @@ class ChunkStore:
                 JOIN document_chunks c ON c.id = f.rowid
                 JOIN documents d ON d.doc_id = c.doc_id
                 WHERE document_chunks_fts MATCH ?
+                  AND d.published_at >= ?
+                  AND d.published_at <= ?
                 ORDER BY rank
                 LIMIT ?
                 """,
-                (fts_query, limit),
+                (fts_query, start or "0000", end or "9999", limit),
             ).fetchall()
             return [dict(r) for r in rows]
         except sqlite3.OperationalError:
@@ -329,8 +352,15 @@ class ChunkStore:
 # Convenience: expose search via DocumentStore so existing call sites just work
 def _document_store_search(self, query: str, limit: int = 8) -> list[dict]:
     """Translate NL query → FTS5 OR-query, then search chunks."""
-    from engine.retrieval import prepare_search_query
+    from engine.retrieval import date_window, prepare_search_query
     fts_query = prepare_search_query(query)
+    start, end = date_window(query)
+    if start or end:
+        rows = ChunkStore().search(fts_query, limit=limit, start=start, end=end)
+        if rows:
+            return rows
+        # Nothing in the stated period — better an out-of-period passage
+        # (its date is shown) than no answer.
     return ChunkStore().search(fts_query, limit=limit)
 
 
@@ -369,6 +399,17 @@ class MemberViewStore:
                     {**m, "meeting_date": meeting_date},
                 )
             conn.commit()
+        finally:
+            conn.close()
+
+    def latest_meeting_date(self) -> Optional[str]:
+        """Most recent meeting for which Minutes have been ingested."""
+        conn = _connect()
+        try:
+            row = conn.execute(
+                "SELECT MAX(meeting_date) FROM mpc_member_views"
+            ).fetchone()
+            return row[0] if row else None
         finally:
             conn.close()
 
@@ -499,6 +540,17 @@ class MPCDecisionStore:
                 (limit,),
             ).fetchall()
             return list(reversed([dict(r) for r in rows]))
+        finally:
+            conn.close()
+
+    def get(self, meeting_date: str) -> Optional[dict]:
+        conn = _connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM mpc_decisions WHERE meeting_date = ?",
+                (meeting_date,),
+            ).fetchone()
+            return dict(row) if row else None
         finally:
             conn.close()
 

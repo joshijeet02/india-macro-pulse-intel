@@ -66,14 +66,15 @@ def test_member_view_summary_aggregates(april_minutes_text):
     assert summary["dissenting_members"] == []
 
 
-def test_june_minutes_also_unanimous(june_minutes_text):
-    """Sanity check across cycles — older Minutes use a slightly different
-    table format ('Magnitude of policy repo rate reduction')."""
+def test_june_minutes_magnitude_dissent(june_minutes_text):
+    """Jun 2025 used the 'Magnitude of policy repo rate reduction' table, in
+    which every member is a 'Yes' on reducing the rate. The Resolution prose
+    says five members voted for 50 bps and Shri Saugata Bhattacharya for
+    25 bps — a 5-1 decision, not a unanimous one."""
     analysis = analyze_minutes(june_minutes_text, "2025-06-06")
-    assert len(analysis.members) >= 6
-    summary = analysis.vote_summary
-    # All members voted Yes for the 50bp cut
-    assert summary["yes"] >= 6
+    assert len(analysis.members) == 6
+    assert analysis.vote_summary == {"yes": 5, "no": 1, "total": 6}
+    assert analysis.dissenting_members == ["Saugata Bhattacharya"]
 
 
 def test_each_member_gets_stance_signal(april_minutes_text):
@@ -154,3 +155,68 @@ def test_feb_2023_minutes_attributes_varma_dissent():
     dissenters = set(summary["dissenting_members"])
     assert "Ashima Goyal" in dissenters, f"Goyal missing: {dissenters}"
     assert "Jayanth R. Varma" in dissenters, f"Varma missing: {dissenters}"
+
+
+# ─── Header / roster robustness (regressions found in the Dec 2026 audit) ────
+
+_ROSTER_TABLE = (
+    "Voting on the Resolution to keep the policy repo rate unchanged at 6.50 per cent "
+    "Member Vote Dr. Nagesh Kumar No Shri Saugata Bhattacharya Yes Prof. Ram Singh No "
+    "Dr.Rajiv Ranjan Yes Shri M. Rajeshwar Rao Yes Shri Shaktikanta Das Yes "
+)
+
+
+def _minutes(*headers: str) -> str:
+    body = "\n\n".join(
+        f"Statement by {h}\n\n{20 + i}. Inflation risks remain elevated."
+        for i, h in enumerate(headers)
+    )
+    return "1. Resolution text.\n\n" + _ROSTER_TABLE + body
+
+
+def test_header_without_period_after_honorific_is_a_section():
+    """'Statement by Prof Ram Singh' (Oct 2024 – Apr 2025 Minutes). Missing
+    this header dropped his Dec 2024 dissent and folded his statement into
+    the previous member's."""
+    analysis = analyze_minutes(
+        _minutes("Dr. Nagesh Kumar", "Shri Saugata Bhattacharya", "Prof Ram Singh",
+                 "Dr. Rajiv Ranjan", "Shri M. Rajeshwar Rao", "Shri Shaktikanta Das"),
+        "2024-12-06",
+    )
+    names = [m.name for m in analysis.members]
+    assert "Ram Singh" in names and len(names) == 6
+    ram = next(m for m in analysis.members if m.name == "Ram Singh")
+    assert ram.vote == "No" and ram.honorific == "Prof."
+    assert analysis.dissenting_members == ["Nagesh Kumar", "Ram Singh"]
+
+
+def test_header_without_honorific_is_matched_against_roster():
+    """'Statement by M. Rajeshwar Rao' (Feb 2025)."""
+    analysis = analyze_minutes(
+        _minutes("Dr. Nagesh Kumar", "M. Rajeshwar Rao"), "2025-02-07"
+    )
+    assert [m.name for m in analysis.members] == ["Nagesh Kumar", "M. Rajeshwar Rao"]
+    assert analysis.members[1].honorific == "Shri"
+
+
+def test_header_running_into_statement_text_uses_roster_name():
+    """'Statement by Prof Ram Singh Domestic Growth' — the heading of his
+    first section follows on the same line."""
+    analysis = analyze_minutes(_minutes("Prof Ram Singh Domestic Growth"), "2024-10-09")
+    assert [m.name for m in analysis.members] == ["Ram Singh"]
+
+
+def test_vote_table_without_space_after_honorific():
+    """'Dr.Rajiv Ranjan Yes' — Jun 2017 printed several rows this way."""
+    analysis = analyze_minutes(_minutes("Dr. Rajiv Ranjan"), "2024-12-06")
+    assert analysis.members[0].vote == "Yes"
+
+
+def test_meeting_date_from_title():
+    from engine.minutes_extractor import meeting_date_from_title as f
+    base = "Minutes of the Monetary Policy Committee Meeting"
+    assert f(f"{base}, September 28 to 30, 2022") == "2022-09-30"
+    assert f(f"{base} October 3-4, 2016") == "2016-10-04"
+    assert f(f"{base}, July 30 to August 1, 2018") == "2018-08-01"
+    assert f(f"{base}, March 24, 26 and 27, 2020") == "2020-03-27"
+    assert f("Governor's Statement") is None

@@ -293,8 +293,11 @@ def theme_diff_for_pair(
             similar_match_rationale=hist_match_rationale,
         ))
 
-    # Persist to cache (best-effort)
-    if use_cache:
+    # Persist to cache (best-effort) — but only a result that carries the LLM
+    # summaries. Caching a render made without an API key (or during an API
+    # outage) would pin the summary-less cards for that pair of documents
+    # forever, even after the key is configured.
+    if use_cache and summaries:
         try:
             cache[cache_key] = [d.to_dict() for d in deltas]
             _save_cache(cache)
