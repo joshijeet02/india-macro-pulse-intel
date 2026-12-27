@@ -3156,6 +3156,31 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-27 06:55:46",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10861.81,
+          "silver_per_gram": 127.29
+        },
+        "food_and_beverages": {
+          "sunflower_oil::a_tata_product_organic_india_sunflower": 347.0,
+          "mustard_oil::saffola_cold_pressed_mustard_oil_helps": 259.0,
+          "paneer::soya_bright_soya_paneer_tofu_200g": 845.0,
+          "eggs::fresh_farm_eggs_hen_laid_natural": 229.0,
+          "onion::neo_silver_skin_onions_350g_i": 158.0,
+          "tomato::a_v_fashion_red_orange_tomatoes": 320.0,
+          "sugar::fortune_sugar_1_kg": 99.0,
+          "turmeric::everest_turmeric_powder_200gm_pure_fine": 470.0,
+          "coriander_powder::three_lines_coriander_powder_dhaniya_200": 435.0,
+          "tea::tata_tea_gold_care_rich_in": 640.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
