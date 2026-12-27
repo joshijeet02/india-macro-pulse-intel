@@ -66,39 +66,6 @@ def _sync_data(signature: str) -> str:
 
 _sync_data(file_signature(RELEASE_UPDATES, DIVISION_INDICES))
 
-# Hydrate Amazon basket from committed JSON if the ephemeral DB is empty.
-# This makes the basket index survive Streamlit Cloud container restarts.
-from seed.amazon_persist import hydrate_db_from_json
-hydrate_db_from_json()
-
-# Recompute the basket index history from hydrated price observations.
-# Backfills any scrape runs that don't yet have a corresponding index row —
-# a count comparison rather than a boolean check, so a single manually-triggered
-# scrape can't permanently lock the chart at one point.
-from db.store import EcommStore
-from engine.ecomm_index import compute_index
-_ecomm = EcommStore()
-if _ecomm.has_data():
-    _runs = set(_ecomm.get_scrape_runs("amazon", limit=10000))
-    _base = _ecomm.get_base_prices("amazon")
-    if _base:
-        _existing_idx_ts = {
-            r["computed_at"]
-            for r in _ecomm.get_index_history("amazon", limit=10000)
-        }
-        _missing = sorted(_runs - _existing_idx_ts)  # oldest first
-        for _ts in _missing:
-            _snapshot = _ecomm.get_prices_at("amazon", _ts)
-            _idx = compute_index(_snapshot, _base)
-            if _idx["index_value"] is not None:
-                _ecomm.insert_index({
-                    "platform":     "amazon",
-                    "computed_at":  _ts,
-                    "index_value":  _idx["index_value"],
-                    "coverage_pct": _idx["coverage_pct"],
-                    "items_count":  _idx["items_count"],
-                })
-
 from ui._mode import render_mode_toggle
 from ui.live_view import render_live_index
 from ui.nowcast_view import render_nowcast_header
@@ -157,7 +124,7 @@ with tab_iip:
     render_iip_section()
 
 with tab_pulse:
-    render_ecomm_section(ensure_playwright_chromium)
+    render_ecomm_section()
 
 with tab_releases:
     render_release_calendar()

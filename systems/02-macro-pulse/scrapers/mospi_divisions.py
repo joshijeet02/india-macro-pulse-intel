@@ -9,9 +9,14 @@ stale the moment MOSPI publishes again, silently.
 
 Parsing note: division names wrap across lines in the PDF, so matching on the
 name is unreliable. Each row is identified instead by its two-digit division
-code followed by exactly six numbers — rural/urban/combined index, then
-rural/urban/combined inflation. That structure is stable across releases even
-when the surrounding text reflows.
+code followed by its numbers, of which the LAST SIX are rural/urban/combined
+index, then rural/urban/combined inflation.
+
+From the October 2026 release MOSPI prints a "Weights" column ahead of those
+six, so a row carries seven numbers. The parser used to demand exactly six,
+rejected every row of the new layout, and the refresh job opened a "Parser
+failure" issue every day from then on while the anchor stayed on September.
+Reading the last six handles both layouts.
 
 COICOP division 12 does not appear in India's CPI, so the codes run
 01-11 and 13.
@@ -41,9 +46,15 @@ DIVISION_CODES: dict[str, str] = {
 }
 
 _NUMBER = r"-?\d{1,3}\.\d\d"
-# code, then anything (a possibly-wrapped name), then six numbers.
+# code, then anything (a possibly-wrapped name), then six numbers at the end
+# of the line. A leading weight, when printed, is swallowed by the `.*?`.
 _ROW = re.compile(rf"^(0[1-9]|1[0-3])\b.*?((?:{_NUMBER}\s+){{5}}{_NUMBER})\s*$")
-_ALL_INDIA = re.compile(rf"^All India\s+((?:{_NUMBER}\s+){{5}}{_NUMBER})\s*$", re.I)
+# "All India [100.00] <six numbers>" — the weight total is optional.
+_ALL_INDIA = re.compile(
+    rf"^All India\s+(?:100\.00\s+)?((?:{_NUMBER}\s+){{5}}{_NUMBER})\s*$", re.I
+)
+# Numbers per table row: six, or seven with the weights column.
+_ROW_WIDTHS = (6, 7)
 
 
 def parse_division_indices(text: str) -> dict:
@@ -164,9 +175,10 @@ def parse_division_indices_by_position(pdf) -> dict:
                 merged[-1][1].extend(buckets[top])
             else:
                 merged.append([top, list(buckets[top])])
+        # Keep the last six of each row, dropping the weight when present.
         rows = [
-            sorted(ws, key=lambda w: w["x0"])
-            for _, ws in merged if len(ws) == 6
+            sorted(ws, key=lambda w: w["x0"])[-6:]
+            for _, ws in merged if len(ws) in _ROW_WIDTHS
         ]
         return sorted(codes, key=lambda w: w["top"]), rows
 

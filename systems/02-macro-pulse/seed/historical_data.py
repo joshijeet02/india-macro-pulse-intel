@@ -283,6 +283,38 @@ def _merged_iip_history() -> list[dict]:
     return sorted(baseline.values(), key=lambda r: r["reference_month"])
 
 
+def _division_food_inflation() -> dict[str, float]:
+    """
+    {YYYY-MM: year-on-year inflation of the Food and beverages DIVISION}.
+
+    The `food_yoy` stored with each release is the "Food Inflation" figure in
+    MOSPI's headline text — the Consumer Food Price Index. It is not the
+    inflation of division 01, Food and beverages, which is what the 36.753%
+    weight belongs to: for November 2026 the two are 9.04% and 8.64%.
+    Multiplying the CFPI rate by the division weight overstated food's
+    contribution, and since core is the residual, understated core (4.51%
+    instead of 4.73% for that month).
+
+    Where the division table has been ingested, the division's own rate is
+    used for the contribution and the core residual. `food_yoy` itself is
+    left as published, because that is the number readers will look up.
+    """
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).parent.parent / "data" / "division_indices.json"
+    try:
+        months = json.loads(path.read_text()).get("months", {})
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return {}
+    out: dict[str, float] = {}
+    for month, entry in months.items():
+        rate = ((entry or {}).get("inflation") or {}).get("food_and_beverages")
+        if isinstance(rate, (int, float)):
+            out[month] = float(rate)
+    return out
+
+
 def seed():
     init_db()
     cpi_store = CPIStore()
@@ -290,6 +322,8 @@ def seed():
 
     cpi_records = _merged_cpi_history()
     iip_records = _merged_iip_history()
+
+    division_food = _division_food_inflation()
 
     print(f"Seeding CPI data ({len(cpi_records)} records)...")
     for row in cpi_records:
@@ -303,7 +337,9 @@ def seed():
         if food is not None:
             dec = decompose_cpi(
                 headline=headline,
-                food_yoy=food,
+                # Weight-consistent food rate where MOSPI's division table
+                # has been ingested; see _division_food_inflation.
+                food_yoy=division_food.get(ref_month, food),
                 fuel_yoy=fuel,
                 reference_month=ref_month,
             )

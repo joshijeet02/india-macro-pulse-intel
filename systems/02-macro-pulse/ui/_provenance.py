@@ -32,3 +32,14 @@ INDEPENDENT_ESTIMATE = (
     "from retail grocery prices separately from MOSPI. Its tracking error against the "
     "official CPI print has not been measured, so no accuracy claim is made here."
 )
+
+# The rebuilt basket (engine/pulse_index.py) IS compared with the official food
+# index, month by month, in a table on the tab. So the label for it says where
+# to find that comparison instead of saying none exists.
+BASKET_ESTIMATE = (
+    "**Independent estimate — not an official figure.** Built from prices of "
+    "packaged groceries on Amazon India (Delhi), collected daily. It is not a "
+    "forecast of CPI: it covers one retailer and one city, and fresh produce and "
+    "milk are rarely priceable online. Its month-on-month change is set against "
+    "MOSPI's food index below for every month both exist."
+)

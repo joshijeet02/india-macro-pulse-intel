@@ -786,7 +786,7 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative"
       }
     },
     {
@@ -884,7 +884,9 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2020-21",
+        "gdp_projection_curr_value": -7.5
       }
     },
     {
@@ -952,7 +954,9 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 10.5
       }
     },
     {
@@ -1020,7 +1024,9 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 10.5
       }
     },
     {
@@ -1118,7 +1124,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 9.5,
+        "cpi_projection_curr_fy": "2021-22",
+        "cpi_projection_curr_value": 5.1
       }
     },
     {
@@ -1186,7 +1196,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 9.5,
+        "cpi_projection_curr_fy": "2021-22",
+        "cpi_projection_curr_value": 5.7
       }
     },
     {
@@ -1254,7 +1268,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 9.5,
+        "cpi_projection_curr_fy": "2021-22",
+        "cpi_projection_curr_value": 5.3
       }
     },
     {
@@ -1322,7 +1340,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2021-22",
+        "gdp_projection_curr_value": 9.5,
+        "cpi_projection_curr_fy": "2021-22",
+        "cpi_projection_curr_value": 5.3
       }
     },
     {
@@ -1387,10 +1409,12 @@
         "meeting_date": "2022-02-10",
         "repo_rate": 4.0,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance",
+        "stance_phrase": "accommodative",
+        "gdp_projection_curr_fy": "2022-23",
+        "gdp_projection_curr_value": 7.8,
         "cpi_projection_curr_fy": "2022-23",
         "cpi_projection_curr_value": 4.5
       }
@@ -1457,10 +1481,14 @@
         "meeting_date": "2022-04-08",
         "repo_rate": 4.0,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "remain accommodative"
+        "stance_phrase": "remain accommodative while focussing on withdrawal of accommodation",
+        "gdp_projection_curr_fy": "2022-23",
+        "gdp_projection_curr_value": 7.2,
+        "cpi_projection_curr_fy": "2022-23",
+        "cpi_projection_curr_value": 5.7
       }
     },
     {
@@ -1528,7 +1556,7 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "remain accommodative"
+        "stance_phrase": "remain accommodative while focusing on withdrawal of accommodation"
       }
     },
     {
@@ -1565,8 +1593,8 @@
         "repo_rate_change_bps": 40,
         "vote_for": 6,
         "vote_against": 0,
-        "stance_label": "withdrawal_of_accommodation",
-        "stance_phrase": "withdrawal of accommodation"
+        "stance_label": "accommodative",
+        "stance_phrase": "remain accommodative while focusing on withdrawal of accommodation"
       }
     },
     {
@@ -1634,7 +1662,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
-        "stance_phrase": "withdrawal of accommodation"
+        "stance_phrase": "withdrawal of accommodation",
+        "gdp_projection_curr_fy": "2022-23",
+        "gdp_projection_curr_value": 7.2,
+        "cpi_projection_curr_fy": "2022-23",
+        "cpi_projection_curr_value": 6.7
       }
     },
     {
@@ -1699,10 +1731,14 @@
         "meeting_date": "2022-08-05",
         "repo_rate": 5.4,
         "repo_rate_change_bps": 50,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
-        "stance_phrase": "withdrawal of accommodation"
+        "stance_phrase": "withdrawal of accommodation",
+        "gdp_projection_curr_fy": "2022-23",
+        "gdp_projection_curr_value": 7.2,
+        "cpi_projection_curr_fy": "2022-23",
+        "cpi_projection_curr_value": 6.7
       }
     },
     {
@@ -1767,12 +1803,14 @@
         "meeting_date": "2022-09-30",
         "repo_rate": 5.9,
         "repo_rate_change_bps": 50,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 5,
+        "vote_against": 1,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2022-23",
-        "gdp_projection_curr_value": 7.0
+        "gdp_projection_curr_value": 7.0,
+        "cpi_projection_curr_fy": "2022-23",
+        "cpi_projection_curr_value": 6.7
       }
     },
     {
@@ -1837,12 +1875,14 @@
         "meeting_date": "2022-12-07",
         "repo_rate": 6.25,
         "repo_rate_change_bps": 35,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 5,
+        "vote_against": 1,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2022-23",
-        "gdp_projection_curr_value": 6.8
+        "gdp_projection_curr_value": 6.8,
+        "cpi_projection_curr_fy": "2022-23",
+        "cpi_projection_curr_value": 6.7
       }
     },
     {
@@ -1907,12 +1947,14 @@
         "meeting_date": "2023-02-08",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 25,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 4,
+        "vote_against": 2,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 6.4
+        "gdp_projection_curr_value": 6.4,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.3
       }
     },
     {
@@ -1977,12 +2019,14 @@
         "meeting_date": "2023-04-06",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.2
       }
     },
     {
@@ -2047,12 +2091,14 @@
         "meeting_date": "2023-06-08",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.1
       }
     },
     {
@@ -2117,12 +2163,14 @@
         "meeting_date": "2023-08-10",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.4
       }
     },
     {
@@ -2187,12 +2235,14 @@
         "meeting_date": "2023-10-06",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.4
       }
     },
     {
@@ -2257,12 +2307,14 @@
         "meeting_date": "2023-12-08",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2023-24",
-        "gdp_projection_curr_value": 7.0
+        "gdp_projection_curr_value": 7.0,
+        "cpi_projection_curr_fy": "2023-24",
+        "cpi_projection_curr_value": 5.4
       }
     },
     {
@@ -2357,8 +2409,8 @@
         "meeting_date": "2024-02-08",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 5,
+        "vote_against": 1,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2024-25",
@@ -2429,8 +2481,8 @@
         "meeting_date": "2024-04-05",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 5,
+        "vote_against": 1,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2024-25",
@@ -2501,8 +2553,8 @@
         "meeting_date": "2024-06-07",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 4,
+        "vote_against": 2,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2024-25",
@@ -2573,8 +2625,8 @@
         "meeting_date": "2024-08-08",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 4,
+        "vote_against": 2,
         "stance_label": "withdrawal_of_accommodation",
         "stance_phrase": "withdrawal of accommodation",
         "gdp_projection_curr_fy": "2024-25",
@@ -2645,10 +2697,10 @@
         "meeting_date": "2024-10-09",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 5,
+        "vote_against": 1,
         "stance_label": "neutral",
-        "stance_phrase": "stance to neutral",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2024-25",
         "gdp_projection_curr_value": 7.2,
         "cpi_projection_curr_fy": "2024-25",
@@ -2717,10 +2769,12 @@
         "meeting_date": "2024-12-06",
         "repo_rate": 6.5,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 4,
+        "vote_against": 2,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
+        "gdp_projection_curr_fy": "2024-25",
+        "gdp_projection_curr_value": 6.6,
         "cpi_projection_curr_fy": "2024-25",
         "cpi_projection_curr_value": 4.8
       }
@@ -2787,10 +2841,14 @@
         "meeting_date": "2025-02-07",
         "repo_rate": 6.25,
         "repo_rate_change_bps": -25,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance"
+        "stance_phrase": "neutral",
+        "gdp_projection_curr_fy": "2025-26",
+        "gdp_projection_curr_value": 6.7,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 4.2
       }
     },
     {
@@ -2858,7 +2916,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "accommodative",
-        "stance_phrase": "accommodative stance"
+        "stance_phrase": "stance from neutral to accommodative",
+        "gdp_projection_curr_fy": "2025-26",
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 4.0
       }
     },
     {
@@ -2925,10 +2987,12 @@
         "repo_rate_change_bps": -50,
         "vote_for": null,
         "vote_against": null,
-        "stance_label": null,
-        "stance_phrase": null,
+        "stance_label": "neutral",
+        "stance_phrase": "stance from accommodative to neutral",
         "gdp_projection_curr_fy": "2025-26",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 3.7
       }
     },
     {
@@ -2996,9 +3060,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2025-26",
-        "gdp_projection_curr_value": 6.5
+        "gdp_projection_curr_value": 6.5,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 3.1
       }
     },
     {
@@ -3066,7 +3132,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance"
+        "stance_phrase": "neutral",
+        "gdp_projection_curr_fy": "2025-26",
+        "gdp_projection_curr_value": 6.8,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 2.6
       }
     },
     {
@@ -3134,9 +3204,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2025-26",
-        "gdp_projection_curr_value": 7.3
+        "gdp_projection_curr_value": 7.3,
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 2.0
       }
     },
     {
@@ -3204,7 +3276,9 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance"
+        "stance_phrase": "neutral",
+        "cpi_projection_curr_fy": "2025-26",
+        "cpi_projection_curr_value": 2.1
       }
     },
     {
@@ -3272,7 +3346,7 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2026-27",
         "gdp_projection_curr_value": 6.9,
         "cpi_projection_curr_fy": "2026-27",
@@ -3344,9 +3418,11 @@
         "vote_for": 6,
         "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2026-27",
-        "gdp_projection_curr_value": 6.6
+        "gdp_projection_curr_value": 6.6,
+        "cpi_projection_curr_fy": "2026-27",
+        "cpi_projection_curr_value": 5.1
       }
     },
     {
@@ -3411,12 +3487,14 @@
         "meeting_date": "2026-08-05",
         "repo_rate": 5.25,
         "repo_rate_change_bps": 0,
-        "vote_for": null,
-        "vote_against": null,
+        "vote_for": 6,
+        "vote_against": 0,
         "stance_label": "neutral",
-        "stance_phrase": "neutral stance",
+        "stance_phrase": "neutral",
         "gdp_projection_curr_fy": "2026-27",
-        "gdp_projection_curr_value": 6.7
+        "gdp_projection_curr_value": 6.7,
+        "cpi_projection_curr_fy": "2026-27",
+        "cpi_projection_curr_value": 5.0
       }
     },
     {
@@ -3486,7 +3564,9 @@
         "stance_label": "calibrated_tightening",
         "stance_phrase": "calibrated tightening",
         "gdp_projection_curr_fy": "2026-27",
-        "gdp_projection_curr_value": 7.1
+        "gdp_projection_curr_value": 7.1,
+        "cpi_projection_curr_fy": "2026-27",
+        "cpi_projection_curr_value": 5.2
       }
     },
     {

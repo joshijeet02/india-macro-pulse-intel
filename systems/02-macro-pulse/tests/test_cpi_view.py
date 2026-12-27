@@ -133,15 +133,25 @@ def test_provenance_labels_are_unambiguous():
     assert OFFICIAL_INGESTED != INDEPENDENT_ESTIMATE
 
 
-def test_alpha_signal_does_not_reference_the_deleted_scrape_job(tmp_path, monkeypatch):
-    """The weekly Amazon workflow was deleted in 5c4139d (April 2026)."""
-    import db.schema, db.store
+def test_alpha_signal_makes_no_claim_without_history(monkeypatch):
+    """With no price history the signal must say so — and must not point at
+    the scrape job deleted in 5c4139d or at the removed 'Run Price Scrape'
+    button, neither of which can produce any."""
     from engine.assessments import _cpi_alpha_signal
 
-    monkeypatch.setattr("db.schema.DB_PATH", tmp_path / "alpha.db")
-    monkeypatch.setattr("db.store.DB_PATH", tmp_path / "alpha.db")
-    db.schema.init_db()
+    monkeypatch.setattr("engine.live_sources.load_snapshots", lambda: [])
+    text, plain, tone = _cpi_alpha_signal()
+    assert "No basket signal yet" in text
+    assert "weekly Amazon scrape job" not in text
+    assert "Run Price Scrape" not in text
+    assert tone == "info" and plain
 
-    text, _plain, _tone = _cpi_alpha_signal()   # empty DB -> the no-history branch
-    assert "wait for the weekly Amazon scrape job" not in text
-    assert "removed in April 2026" in text
+
+def test_alpha_signal_claims_no_track_record_it_does_not_have():
+    """The old text said a rising basket 'historically precedes a CPI food
+    surprise of +0.3-0.6pp'. Nothing had been measured to support that."""
+    from engine.assessments import _cpi_alpha_signal
+
+    text, _plain, _tone = _cpi_alpha_signal()
+    assert "historically precedes" not in text
+    assert "surprise of" not in text

@@ -142,14 +142,14 @@ def test_grocery_returns_items_not_a_pre_averaged_number(monkeypatch):
         {"item_id": "rice", "price": 369.0, "price_per_kg": 74.0, "item_name": "India Gate Rice 5kg"},
         {"item_id": "atta", "price": 382.0, "price_per_kg": 76.0, "item_name": "Aashirvaad Atta 5kg"},
     ]
-    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket: fake)
+    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket, **kw: fake)
     got = live_sources.fetch_grocery_prices()["food_and_beverages"]
     assert sorted(got.values()) == [74.0, 76.0]
     assert all("::" in k for k in got), "keys must carry product identity"
 
 
 def test_grocery_returns_nothing_when_the_scrape_fails(monkeypatch):
-    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket: [])
+    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket, **kw: [])
     assert live_sources.fetch_grocery_prices() == {}
 
 
@@ -159,7 +159,7 @@ def test_grocery_skips_unusable_rows(monkeypatch):
         {"item_id": "atta", "price": 0.0, "price_per_kg": 0.0, "item_name": "Aashirvaad Atta 5kg"},
         {"item_id": "not_in_basket", "price": 999.0, "price_per_kg": 999.0, "item_name": "Nope"},
     ]
-    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket: fake)
+    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket, **kw: fake)
     got = live_sources.fetch_grocery_prices()["food_and_beverages"]
     assert list(got.values()) == [100.0]
     assert list(got)[0].startswith("rice::")
@@ -358,7 +358,7 @@ def test_a_substitution_contributes_to_no_link():
 def test_grocery_keys_carry_product_identity(monkeypatch):
     fake = [{"item_id": "rice", "price": 369.0, "price_per_kg": 74.0,
              "item_name": "India Gate Basmati Rice Everyday 5 kg"}]
-    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket: fake)
+    monkeypatch.setattr("scrapers.amazon.scrape_amazon", lambda basket, **kw: fake)
     got = live_sources.fetch_grocery_prices()["food_and_beverages"]
     assert list(got) == ["rice::india_gate_basmati_rice_everyday_5"]
     assert list(got.values()) == [74.0]

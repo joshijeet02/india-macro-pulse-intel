@@ -7,14 +7,15 @@ Live: https://india-macro-pulse.streamlit.app/
 ## Project Structure
 
 - `systems/02-macro-pulse/`: Core application logic and Streamlit UI.
-- `.github/workflows/`: Autonomous data refresh and Amazon scrape jobs.
+- `systems/01-rbi-comms/`: RBI Communication Intelligence (MPC decisions, statement diffs, member views).
+- `.github/workflows/`: Autonomous data refresh and daily price snapshot jobs.
 - `docs/`: PRDs and strategic plans.
 - `requirements.txt`: Project-wide dependencies.
 
 ## Key Features
 
 - **Autonomous ingestion**: A scheduled GitHub Action scrapes MOSPI on every release window (CPI ~12th, IIP ~28th–31st), updates `data/release_updates.json`, and pushes to `main` — Streamlit Cloud auto-redeploys with the new month live within minutes.
-- **Real Amazon basket index**: A weekly GH Action scrapes a 20-item CPI-aligned grocery basket from Amazon India, applies outlier rejection vs trailing median, and persists to `data/amazon_prices.json`. Survives Streamlit Cloud's ephemeral filesystem.
+- **Online grocery price index (Proprietary Pulse)**: A daily GH Action prices a 20-item CPI-aligned grocery basket on Amazon India and commits the prices to `data/live_snapshots.json`. The app builds a matched-product index from that history (time-product dummy regression, CPI food weights) and sets its monthly change against MOSPI's food index. Fresh produce and dairy are rarely priceable online, so in practice it is a packaged-staples index.
 - **CPI / IIP decomposition**: Headline broken into food, fuel, core (CPI) and use-based components — investment, consumption, infra (IIP). Rule-based assessments calibrated to RBI's monetary framework.
 - **Surprise tracker**: Each release benchmarked vs consensus, z-scored against historical volatility.
 - **Plain English mode**: A sidebar toggle reframes every assessment in non-jargon language for non-economists. Glossary tooltips on key terms.
@@ -24,15 +25,15 @@ Live: https://india-macro-pulse.streamlit.app/
 ## Data flow
 
 ```
-MOSPI press release page ─┐
-                          ├─► refresh-data.yml (cron) ─► data/release_updates.json
-Amazon search results ────┤                                        │
-                          └─► scrape-amazon.yml (cron) ─► data/amazon_prices.json
+MOSPI press release page ─► refresh-data.yml (cron) ───────► data/release_updates.json
+                                                             data/division_indices.json
+Bullion, fuel, Amazon ────► fetch-live-prices.yml (daily) ─► data/live_snapshots.json
+RBI Annualpolicy page ────► refresh-rbi.yml (daily) ───────► systems/01-rbi-comms/data/
                                                                    │
                                           On Streamlit Cloud boot ─┘
                                                   │
                                                   ▼
-                          SQLite hydrated → UI reads → user sees fresh data
+                          App reads the committed files → user sees fresh data
 ```
 
 The repo IS the database. No external infra needed.

@@ -34,6 +34,9 @@ SNAPSHOT_PATH = Path(__file__).parent.parent / "data" / "live_snapshots.json"
 # "(Pack of 1)" does not fork the series.
 PRODUCT_KEY_TOKENS = 6
 
+# Distinct products recorded per basket item on each scrape.
+GROCERY_PRODUCTS_PER_ITEM = 3
+
 # A fetcher returns {division_key: {item_id: price}} or {} on failure.
 #
 # Item-level rather than one number per division, so the relative can be
@@ -91,8 +94,42 @@ def product_key(item_id: str, product_name: str) -> str:
     titles: six tokens absorbs those variants while still separating
     genuinely different products such as India Gate from Fortune basmati.
     """
-    tokens = re.findall(r"[a-z0-9]+", (product_name or "").lower())
-    return f"{item_id}::{'_'.join(tokens[:PRODUCT_KEY_TOKENS])}"
+    from scrapers.amazon import title_key
+    return f"{item_id}::{title_key(product_name)}"
+
+
+def tracked_products(days: int = 90, snapshots: Optional[list] = None) -> dict[str, list[str]]:
+    """
+    {item_id: [title_key, ...]} of grocery products seen in the last `days`,
+    most frequently seen first.
+
+    Handed to the scraper so it looks for these same products again before
+    considering anything new — see `scrapers.amazon.scrape_amazon`.
+    """
+    from collections import Counter
+    from datetime import timedelta
+
+    snapshots = load_snapshots() if snapshots is None else snapshots
+    if not snapshots:
+        return {}
+    try:
+        newest = datetime.strptime(snapshots[-1]["fetched_at"][:10], "%Y-%m-%d")
+    except (ValueError, KeyError, TypeError):
+        return {}
+    cutoff = (newest - timedelta(days=days)).strftime("%Y-%m-%d")
+
+    counts: dict[str, Counter] = {}
+    for snap in snapshots:
+        if str(snap.get("fetched_at", ""))[:10] < cutoff:
+            continue
+        items = (snap.get("prices") or {}).get("food_and_beverages")
+        if not isinstance(items, dict):
+            continue
+        for key in items:
+            slot, _, product = key.partition("::")
+            if product:
+                counts.setdefault(slot, Counter())[product] += 1
+    return {slot: [k for k, _ in c.most_common()] for slot, c in counts.items()}
 
 
 def fetch_grocery_prices() -> dict:
@@ -105,7 +142,11 @@ def fetch_grocery_prices() -> dict:
     from engine.ecomm_basket import BASKET, BASKET_BY_ID
     from scrapers.amazon import scrape_amazon
 
-    observations = scrape_amazon(BASKET)
+    # Look for the products already being tracked, and record up to three per
+    # basket item, so consecutive days price the same goods.
+    observations = scrape_amazon(
+        BASKET, preferred=tracked_products(), per_item=GROCERY_PRODUCTS_PER_ITEM
+    )
     if not observations:
         return {}
 

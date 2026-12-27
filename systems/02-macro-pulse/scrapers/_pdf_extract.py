@@ -140,14 +140,32 @@ def extract_reference_month(text: str) -> Optional[str]:
 # IIP press release sentence: "growth rates of the three sectors, Mining,
 # Manufacturing and Electricity for the month of March 2026 are 5.5 percent,
 # 4.3 percent and 0.8 percent respectively."
+#
+# From the 2022-23 base (releases since April 2026) there are four sectors and
+# the sentence reads: "The growth rates of the sectors, Mining & Quarrying,
+# Manufacturing, Electricity & Gas Supply and Water Supply, Sewerage & Waste
+# Management for the month of October 2026 are (-) 0.6 percent, 14.3 percent,
+# 21.0 percent and 4.4 percent respectively." The old pattern required the
+# words "three sectors" and "Mining, Manufacturing and Electricity", so it
+# matched nothing and the three sector fields were stored blank for seven
+# months. The first three numbers are Mining, Manufacturing, Electricity in
+# both layouts.
 _IIP_SECTOR_SENTENCE = re.compile(
-    r"growth\s+rates?\s+of\s+the\s+three\s+sectors[^.]*?Mining,\s*Manufacturing\s+and\s+Electricity"
-    r"[^.]*?are\s+"
+    r"growth\s+rates?\s+of\s+the\s+(?:\w+\s+)?sectors[^.]*?Mining\b[^.]*?"
+    r"Manufacturing\b[^.]*?Electricity\b[^.]*?\bare\s+"
     r"(-?\d+(?:\.\d+)?)\s*per\s*cent\s*,\s*"
-    r"(-?\d+(?:\.\d+)?)\s*per\s*cent\s+and\s+"
+    r"(-?\d+(?:\.\d+)?)\s*per\s*cent\s*(?:,|and)\s*(?:and\s+)?"
     r"(-?\d+(?:\.\d+)?)\s*per\s*cent",
     re.IGNORECASE | re.DOTALL,
 )
+
+# MOSPI prints a negative growth rate as "(-) 0.6 percent". Left as is, the
+# number patterns capture "0.6" and a contraction is stored as growth.
+_PARENTHESISED_MINUS = re.compile(r"\(\s*[-–−]\s*\)\s*")
+
+
+def _normalise_negatives(text: str) -> str:
+    return _PARENTHESISED_MINUS.sub("-", text)
 
 # IIP "Key Highlights" sometimes phrases sectoral as: "Mining, Manufacturing
 # and Electricity for the month of March 2026 are 5.5 percent, 4.3 percent
@@ -192,6 +210,7 @@ def extract_iip_from_prose(text: str) -> dict:
     are simply absent (not None). Caller merges with defaults.
     """
     result: dict = {}
+    text = _normalise_negatives(text)
 
     m = _IIP_HEADLINE.search(text) or _IIP_HEADLINE_ALT.search(text)
     if m:

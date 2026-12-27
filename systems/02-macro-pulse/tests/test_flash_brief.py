@@ -82,3 +82,84 @@ def test_generate_cpi_brief_handles_2026_release_with_no_fuel():
     assert "not separately measured" in prompt
     assert "base 2024=100" in prompt
     assert "Core (ex-food)" in prompt
+
+
+# ─── What the model is told (Dec 2026 audit) ─────────────────────────────────
+
+def _prompt_for(fn, **kwargs) -> str:
+    client = _mock_client("ok")
+    with patch("ai.flash_brief._client", return_value=client):
+        fn(**kwargs)
+    return client.messages.create.call_args.kwargs["messages"][0]["content"]
+
+
+_POLICY = {
+    "meeting_date": "2026-12-04", "repo_rate": 6.0, "repo_rate_change_bps": 50,
+    "stance_label": "calibrated_tightening",
+    "cpi_projection_curr_value": 5.3, "cpi_projection_curr_fy": "2026-27",
+}
+
+
+def test_cpi_brief_does_not_invent_a_consensus():
+    """No consensus has been recorded since April 2026. The view used to pass
+    the headline as the consensus, so the prompt read 'IN LINE WITH
+    CONSENSUS' for every release."""
+    prompt = _prompt_for(
+        generate_cpi_brief, reference_month="2026-11", headline_yoy=6.17,
+        food_yoy=9.04, fuel_yoy=None, consensus=None, policy=_POLICY,
+    )
+    assert "CONSENSUS: not available" in prompt
+    assert "IN LINE WITH CONSENSUS" not in prompt
+    assert "6.17% YoY\n" in prompt
+
+
+def test_cpi_brief_states_the_policy_setting_instead_of_assuming_cuts():
+    prompt = _prompt_for(
+        generate_cpi_brief, reference_month="2026-11", headline_yoy=6.17,
+        food_yoy=9.04, fuel_yoy=None, consensus=None, policy=_POLICY,
+    )
+    assert "Repo rate 6.00% (+50bp" in prompt
+    assert "calibrated tightening" in prompt
+    assert "rate cut probability" not in prompt
+
+
+def test_cpi_brief_uses_the_stored_decomposition_when_given():
+    stored = {"food_contrib": 3.18, "fuel_contrib": None, "core_contrib": 2.99, "core_yoy": 4.73}
+    prompt = _prompt_for(
+        generate_cpi_brief, reference_month="2026-11", headline_yoy=6.17,
+        food_yoy=9.04, fuel_yoy=None, consensus=None, decomposition=stored,
+    )
+    assert "Food: +3.18pp" in prompt and "core YoY 4.73%" in prompt
+    assert "Core (ex-food)" in prompt
+
+
+def test_cpi_brief_without_a_food_figure_quotes_no_contributions():
+    prompt = _prompt_for(
+        generate_cpi_brief, reference_month="2026-02", headline_yoy=3.21,
+        food_yoy=None, fuel_yoy=None, consensus=3.0,
+    )
+    assert "DECOMPOSITION: not available" in prompt
+    assert "CONSENSUS: 3.0%" in prompt
+
+
+def test_iip_brief_reports_missing_components_as_missing_not_zero():
+    prompt = _prompt_for(
+        generate_iip_brief, reference_month="2026-11", headline_yoy=7.2,
+        capital_goods=None, consumer_durables=10.3, consumer_nondurables=7.3,
+        infra_construction=12.1, primary_goods=2.0, intermediate_goods=7.3,
+        consensus=None,
+    )
+    assert "Capital Goods: not published" in prompt
+    assert "+0.0%" not in prompt
+    assert "not assessed" in prompt
+
+
+def test_iip_brief_includes_sectors_and_negative_growth():
+    prompt = _prompt_for(
+        generate_iip_brief, reference_month="2026-10", headline_yoy=13.2,
+        capital_goods=22.5, consumer_durables=21.4, consumer_nondurables=11.4,
+        infra_construction=10.2, primary_goods=8.0, intermediate_goods=15.4,
+        consensus=None, policy=_POLICY,
+        sectors={"manufacturing_yoy": 14.3, "mining_yoy": -0.6, "electricity_yoy": 21.0},
+    )
+    assert "Manufacturing: +14.3%" in prompt and "Mining: -0.6%" in prompt

@@ -167,3 +167,55 @@ def test_iip_title_phrasing_still_resolves():
     assert extract_reference_month(
         "Quick Estimates of Index of Industrial Production for March, 2026"
     ) == "2026-03"
+
+
+# ─── IIP release wording under the 2022-23 base (Dec 2026 audit) ─────────────
+
+_IIP_2026_10 = (
+    "In October 2026, Index of Industrial Production recorded an 13.2% year-on-year "
+    "growth, supported by 14.3% growth in Manufacturing sector. "
+    "ii. The growth rates of the sectors, Mining & Quarrying, Manufacturing, "
+    "Electricity & Gas Supply and Water Supply, Sewerage & Waste Management for the "
+    "month of October 2026 are (-) 0.6 percent, 14.3 percent, 21.0 percent and 4.4 "
+    "percent respectively. "
+    "ix. The corresponding growth rates of IIP as per Use-Based Classification in "
+    "October 2026 over October 2025 are 8.0 percent in Primary Goods, 22.5 percent in "
+    "Capital Goods, 15.4 percent in Intermediate Goods, 10.2 percent in "
+    "Infrastructure/ Construction Goods, 21.4 percent in Consumer durables and "
+    "(-) 1.0 percent in Consumer non-durables."
+)
+
+
+def test_iip_four_sector_sentence_is_parsed():
+    """From April 2026 the release names four sectors with '&' in their
+    titles. The old pattern wanted 'three sectors, Mining, Manufacturing and
+    Electricity' and stored all three blank for seven months."""
+    from scrapers._pdf_extract import extract_iip_from_prose
+
+    got = extract_iip_from_prose(_IIP_2026_10)
+    assert got["headline_yoy"] == 13.2
+    assert got["mining_yoy"] == -0.6
+    assert got["manufacturing_yoy"] == 14.3
+    assert got["electricity_yoy"] == 21.0
+
+
+def test_iip_parenthesised_minus_keeps_its_sign():
+    """MOSPI prints a contraction as '(-) 1.0 percent'. Read as 1.0, July
+    2026's consumer non-durables was stored as growth."""
+    from scrapers._pdf_extract import extract_iip_from_prose
+
+    got = extract_iip_from_prose(_IIP_2026_10)
+    assert got["consumer_nondurables_yoy"] == -1.0
+    assert got["capital_goods_yoy"] == 22.5
+
+
+def test_iip_three_sector_sentence_still_parses():
+    from scrapers._pdf_extract import extract_iip_from_prose
+
+    text = (
+        "The growth rates of the three sectors, Mining, Manufacturing and Electricity "
+        "for the month of March 2026 are 5.5 percent, 4.3 percent and 0.8 percent "
+        "respectively."
+    )
+    got = extract_iip_from_prose(text)
+    assert (got["mining_yoy"], got["manufacturing_yoy"], got["electricity_yoy"]) == (5.5, 4.3, 0.8)

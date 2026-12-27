@@ -53,3 +53,110 @@ def test_every_basket_item_carries_guards():
 def test_item_with_no_guards_configured_passes():
     """Guards are opt-in per item — absent config must not reject everything."""
     assert passes_match_guards("anything at all", 42.0, {"item_id": "x"}) is True
+
+
+# ─── Tracking the same product across days (Dec 2026) ────────────────────────
+
+def _cand(title, price, sponsored=False):
+    return {"title": title, "price": price, "sponsored": sponsored}
+
+
+def test_tracked_product_is_chosen_over_the_median():
+    """The median rule returned a different product most days, so a typical
+    day shared two or three products with the one before. A product already
+    being tracked must win when it is on the page."""
+    from engine.ecomm_basket import BASKET_BY_ID
+    from scrapers.amazon import _pick_matches, title_key
+
+    cands = [
+        _cand("Cheap Brand Sugar 1kg", 60),
+        _cand("Median Brand Sugar 1kg", 80),
+        _cand("Fortune Sugar, 1 kg", 99),
+    ]
+    picked = _pick_matches(cands, BASKET_BY_ID["sugar"], [title_key("Fortune Sugar, 1 kg")], 1)
+    assert [c["title"] for c in picked] == ["Fortune Sugar, 1 kg"]
+
+
+def test_without_tracking_the_original_median_rule_applies():
+    from engine.ecomm_basket import BASKET_BY_ID
+    from scrapers.amazon import _pick_matches
+
+    cands = [_cand("A Sugar 1kg", 60), _cand("B Sugar 1kg", 80), _cand("C Sugar 1kg", 99)]
+    assert _pick_matches(cands, BASKET_BY_ID["sugar"], None, 1)[0]["price"] == 80
+
+
+def test_several_distinct_products_per_item_tracked_first():
+    from engine.ecomm_basket import BASKET_BY_ID
+    from scrapers.amazon import _pick_matches, title_key
+
+    cands = [
+        _cand("A Sugar 1kg", 60), _cand("B Sugar 1kg", 80), _cand("C Sugar 1kg", 99),
+        _cand("C Sugar 1kg", 101),          # same product listed twice
+        _cand("Sponsored Sugar 1kg", 70, sponsored=True),
+    ]
+    picked = _pick_matches(cands, BASKET_BY_ID["sugar"], [title_key("C Sugar 1kg")], 3)
+    titles = [c["title"] for c in picked]
+    assert titles[0] == "C Sugar 1kg"
+    assert len(titles) == len(set(titles)) == 3
+    assert "Sponsored Sugar 1kg" not in titles
+
+
+def test_tracked_product_still_has_to_pass_the_guards():
+    """Tofu was tracked as paneer for months; being tracked is not a pass."""
+    from engine.ecomm_basket import BASKET_BY_ID
+    from scrapers.amazon import _pick_matches, title_key
+
+    tofu = "Healthy Vibes Matter Soya Tofu Paneer 200g"
+    picked = _pick_matches(
+        [_cand(tofu, 160), _cand("Milky Mist Paneer 200 g", 95)],
+        BASKET_BY_ID["paneer"], [title_key(tofu)], 1,
+    )
+    assert [c["title"] for c in picked] == ["Milky Mist Paneer 200 g"]
+
+
+@pytest.mark.parametrize("item_id,title", [
+    ("paneer", "Urban Platter Firm Tofu 200g Ambient"),
+    ("tomato", "Priya Tomato Pickle with Garlic 500g"),
+    ("tomato", "Midday fresh Tomato Flavoured Murukku Snacks, 500 gm"),
+    ("potato", "Balasa Red Chilli Potato Papad 180g"),
+    ("banana", "Banana Plant Fresh Yellow Fruit Bunch"),
+    ("banana", "Banana Flower Fresh Produce Pack of 1"),
+    ("apple", "4 Pcs Apple Shape Kitchen Storage Box"),
+    ("apple", "6 Piece Newborn Baby Bedding Gift Set Apple"),
+    ("onion", "Veeba Sweet Onion Sauce 350g"),
+    ("milk", "Amul Milk Cake 200 g"),
+    ("eggs", "Keya Any Time Eggs Spice Mix"),
+])
+def test_guards_reject_what_the_daily_scrape_actually_matched(item_id, title):
+    from engine.ecomm_basket import BASKET_BY_ID
+    from scrapers.amazon import passes_match_guards
+
+    item = BASKET_BY_ID[item_id]
+    mid_price = sum(item["price_range"]) / 2
+    assert not passes_match_guards(title, mid_price, item)
+
+
+def test_tracked_products_ranks_by_how_often_seen():
+    from engine.live_sources import tracked_products
+
+    snaps = [
+        {"fetched_at": f"2026-12-{d:02d} 01:00:00", "prices": {"food_and_beverages": items}}
+        for d, items in [
+            (1, {"sugar::fortune_sugar_1_kg": 99, "sugar::other": 80}),
+            (2, {"sugar::fortune_sugar_1_kg": 99}),
+            (3, {"sugar::fortune_sugar_1_kg": 99, "tea::tata": 640}),
+        ]
+    ]
+    got = tracked_products(snapshots=snaps)
+    assert got["sugar"] == ["fortune_sugar_1_kg", "other"]
+    assert got["tea"] == ["tata"]
+
+
+def test_tracked_products_forgets_listings_not_seen_recently():
+    from engine.live_sources import tracked_products
+
+    snaps = [
+        {"fetched_at": "2026-06-01 01:00:00", "prices": {"food_and_beverages": {"sugar::old": 70}}},
+        {"fetched_at": "2026-12-01 01:00:00", "prices": {"food_and_beverages": {"sugar::new": 99}}},
+    ]
+    assert tracked_products(days=90, snapshots=snaps) == {"sugar": ["new"]}

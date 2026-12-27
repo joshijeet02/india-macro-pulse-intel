@@ -2,18 +2,19 @@
 Amazon India price scraper.
 
 Strategy:
-1. Visit search page for the basket item's amazon_search query.
-2. Collect up to N candidate result tiles, each with (title, price, sponsored).
-3. Filter sponsored tiles out — they're paid placements, not natural prices.
-4. Filter by unit consistency: the title should mention a quantity that matches
-   the basket item's expected unit (e.g. "5kg" for a 5kg rice query). Loose
-   match — we accept "5 kg", "5kg pack", etc.
-5. Among 3+ remaining candidates, pick the MEDIAN price. Median is robust to
-   bait-priced outliers and premium-variant tiles.
-6. Compute price_per_kg using parsed unit when available.
+1. Visit the search page for the basket item's amazon_search query.
+2. Collect the result tiles on the first page: (title, price, sponsored).
+3. Drop sponsored tiles and anything that is not the product (per-item
+   include / exclude terms and a plausible price band — see
+   engine/ecomm_basket.py).
+4. Choose products already being tracked first, so the same goods are priced
+   on consecutive days; fill any remaining places with the median-priced
+   unit-consistent result and its neighbours.
+5. Compute price_per_kg from the basket item's stated pack size.
 
-Returns observations as list of dicts. Caller is responsible for outlier
-rejection vs the historical trailing median (engine/outlier.py).
+Returns observations as a list of dicts, up to `per_item` per basket item.
+The daily job (scripts/fetch_live_prices.py) stores them in
+data/live_snapshots.json; engine/pulse_index.py builds the index from there.
 """
 from __future__ import annotations
 
@@ -29,10 +30,41 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 PINCODE = "110001"
-MAX_RESULTS_PER_QUERY = 8
+# Read the whole first results page. With 8, the product we priced yesterday
+# was usually not among the candidates even when it was still listed.
+MAX_RESULTS_PER_QUERY = 24
+
+# Tokens of a product title that form its identity. Six: enough to tell India
+# Gate basmati from Fortune basmati, few enough that a trailing "(Pack of 1)"
+# does not fork the series.
+TITLE_KEY_TOKENS = 6
 
 
-def scrape_amazon(basket_items: list[dict]) -> list[dict]:
+def title_key(title: str) -> str:
+    """Stable identity for a listing: its first few alphanumeric tokens."""
+    return "_".join(re.findall(r"[a-z0-9]+", (title or "").lower())[:TITLE_KEY_TOKENS])
+
+
+def scrape_amazon(
+    basket_items: list[dict],
+    preferred: Optional[dict[str, list[str]]] = None,
+    per_item: int = 1,
+) -> list[dict]:
+    """
+    Price the basket.
+
+    `preferred` maps item_id -> title keys (see `title_key`) of products
+    already being tracked, most-wanted first. When one of them is on the
+    results page it is chosen ahead of anything else. A price index needs the
+    SAME product on consecutive days; picking the median-priced result, which
+    is what happened before, returned a different product for the same search
+    on most days, so a typical day shared two or three products with the day
+    before it.
+
+    `per_item` is how many distinct products to record per basket item. More
+    than one gives each item several independent series, which is what makes
+    the index estimable when any single listing goes out of stock.
+    """
     try:
         from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
     except ImportError:
@@ -88,7 +120,10 @@ def scrape_amazon(basket_items: list[dict]) -> list[dict]:
                     page.goto(url, timeout=25_000, wait_until="domcontentloaded")
                     page.wait_for_timeout(3000)
                     candidates = _extract_candidates(page, MAX_RESULTS_PER_QUERY)
-                    pick = _pick_best_match(candidates, item)
+                    pick = _pick_matches(
+                        candidates, item,
+                        (preferred or {}).get(item["item_id"]), per_item,
+                    )
                     break
                 except PWTimeout:
                     logger.info(f"Amazon: timeout for {item['name']} (attempt {attempt})")
@@ -101,23 +136,24 @@ def scrape_amazon(basket_items: list[dict]) -> list[dict]:
                 if attempt == 1:
                     time.sleep(5.0)   # back off before the single retry
 
-            if pick is None:
+            if not pick:
                 logger.info(f"Amazon: no usable match for {item['name']}")
                 time.sleep(random.uniform(2.0, 4.0))
                 continue
 
-            price = pick["price"]
-            results.append({
-                "platform":     "amazon",
-                "item_id":      item["item_id"],
-                "cpi_group":    item["cpi_group"],
-                "item_name":    pick["title"][:200],  # cap title length
-                "price":        price,
-                "unit":         item["unit"],
-                "price_per_kg": _price_per_kg(price, item["unit"]),
-                "scraped_at":   scraped_at,
-                "pincode":      PINCODE,
-            })
+            for chosen in pick:
+                price = chosen["price"]
+                results.append({
+                    "platform":     "amazon",
+                    "item_id":      item["item_id"],
+                    "cpi_group":    item["cpi_group"],
+                    "item_name":    chosen["title"][:200],  # cap title length
+                    "price":        price,
+                    "unit":         item["unit"],
+                    "price_per_kg": _price_per_kg(price, item["unit"]),
+                    "scraped_at":   scraped_at,
+                    "pincode":      PINCODE,
+                })
 
             # Jittered delay — a fixed 1.5s cadence is itself a bot signature.
             time.sleep(random.uniform(2.0, 4.5))
@@ -237,6 +273,48 @@ def passes_match_guards(title: str, price: float, basket_item: dict) -> bool:
         return False
 
     return True
+
+
+def _pick_matches(
+    candidates: list[dict],
+    basket_item: dict,
+    preferred_keys: Optional[list[str]] = None,
+    n: int = 1,
+) -> list[dict]:
+    """
+    Up to `n` distinct products for one basket item, tracked products first.
+
+    Order of choice:
+      1. products already being tracked (`preferred_keys`), in that order,
+         provided they pass the wrong-product guards today;
+      2. then the median-priced unit-consistent result (the original rule),
+         then its neighbours by price.
+    Sponsored tiles are used only if nothing else is on the page.
+    """
+    natural = [c for c in candidates if not c["sponsored"]] or list(candidates)
+    guarded = [c for c in natural if passes_match_guards(c["title"], c["price"], basket_item)]
+    if not guarded:
+        return []
+
+    by_key: dict[str, dict] = {}
+    for c in guarded:
+        by_key.setdefault(title_key(c["title"]), c)   # first listing of a product wins
+
+    chosen: list[dict] = []
+    for key in preferred_keys or []:
+        if key in by_key and len(chosen) < n:
+            chosen.append(by_key.pop(key))
+    if len(chosen) >= n:
+        return chosen
+
+    # Fill the remaining places the way a first-time pick is made.
+    while len(chosen) < n and by_key:
+        best = _pick_best_match(list(by_key.values()), basket_item)
+        if best is None:
+            break
+        chosen.append(best)
+        by_key.pop(title_key(best["title"]), None)
+    return chosen
 
 
 def _pick_best_match(candidates: list[dict], basket_item: dict) -> Optional[dict]:

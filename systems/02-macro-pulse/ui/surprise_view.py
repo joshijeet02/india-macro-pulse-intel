@@ -10,12 +10,46 @@ _SIGNAL_COLORS = {
 }
 
 
+def _consensus_gap(history: list[dict]) -> tuple[str | None, int]:
+    """(last month with a consensus on record, releases since without one)."""
+    with_consensus = [r["reference_month"] for r in history if r.get("consensus_forecast")]
+    if not with_consensus:
+        return None, len(history)
+    last = max(with_consensus)
+    return last, sum(1 for r in history if r["reference_month"] > last)
+
+
+def _render_consensus_coverage() -> None:
+    """
+    Say how current the track record is. Consensus forecasts are not scraped
+    — nothing in the refresh jobs supplies them — so the tables below stop
+    where the hand-entered figures stop, which was not stated anywhere.
+    """
+    cpi_last, cpi_missing = _consensus_gap(CPIStore().get_history(months=36))
+    iip_last, iip_missing = _consensus_gap(IIPStore().get_history(months=36))
+    if not (cpi_missing or iip_missing):
+        return
+    parts = []
+    if cpi_missing:
+        parts.append(f"CPI through {cpi_last or 'none'} ({cpi_missing} later releases without one)")
+    if iip_missing:
+        parts.append(f"IIP through {iip_last or 'none'} ({iip_missing} later)")
+    st.warning(
+        "**This track record is not current.** Consensus forecasts are entered "
+        "by hand and are on record for " + "; ".join(parts) + ". Releases after "
+        "that are ingested automatically but have no consensus to be measured "
+        "against, so they do not appear below."
+    )
+
+
 def render_surprise_history():
     st.subheader("Surprise vs Consensus — Track Record")
     st.caption(
         "Z-scores use historical surprise std devs: CPI = 0.18pp, IIP = 2.8pp. "
         "SIGNIFICANT = |z| > 1.5 · NOTABLE = |z| > 0.7"
     )
+
+    _render_consensus_coverage()
 
     col_cpi, col_iip = st.columns(2)
 
@@ -36,7 +70,7 @@ def render_surprise_history():
                     "Signal": f"{icon} {s.magnitude}",
                 })
         if cpi_rows:
-            st.dataframe(pd.DataFrame(cpi_rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(cpi_rows), width="stretch", hide_index=True)
         else:
             st.info("No CPI consensus data available.")
 
@@ -57,7 +91,7 @@ def render_surprise_history():
                     "Signal": f"{icon} {s.magnitude}",
                 })
         if iip_rows:
-            st.dataframe(pd.DataFrame(iip_rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(iip_rows), width="stretch", hide_index=True)
         else:
             st.info("No IIP consensus data available.")
 

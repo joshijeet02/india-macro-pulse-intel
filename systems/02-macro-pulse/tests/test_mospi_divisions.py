@@ -93,3 +93,44 @@ def test_rebuild_check_needs_a_printed_headline_to_compare_against():
 
 def test_rows_without_six_numbers_are_ignored():
     assert parse_division_indices("01 Food and beverages 106.70 107.46")["divisions"] == {}
+
+
+# ─── The weights column MOSPI added in October 2026 ──────────────────────────
+
+_WITH_WEIGHTS = """
+Division Division name Weights Index Inflation
+code Rural Urban Comb. Rural Urban Comb.
+01 Food and beverages 36.75 113.55 113.25 113.44 8.83 8.31 8.64
+06 Health 6.10 105.86 106.69 106.18 2.39 2.59 2.47
+07 Transport 8.80 106.74 106.31 106.55 6.12 5.82 5.98
+All India 100.00 111.18 109.50 110.43 6.74 5.46 6.17
+"""
+
+
+def test_text_rows_with_a_weights_column_read_index_not_weight():
+    """A row now carries seven numbers. The combined index is still the
+    fourth-from-last; reading by position from the left would return the
+    rural index, or the weight."""
+    parsed = parse_division_indices(_WITH_WEIGHTS)
+    assert parsed["divisions"]["food_and_beverages"] == 113.44
+    assert parsed["inflation"]["food_and_beverages"] == 8.64
+    assert parsed["divisions"]["transport"] == 106.55
+    assert parsed["headline_index"] == 110.43
+    assert parsed["headline_yoy"] == 6.17
+
+
+def test_november_2026_release_parses_end_to_end():
+    """The real PDF that the daily job rejected ('parsed 6 of 12 divisions')
+    every day from mid-November, opening an issue each time."""
+    from pathlib import Path
+    from scrapers.mospi_divisions import parse_release_pdf
+
+    pdf = Path(__file__).parent / "fixtures" / "pdf" / "cpi_2026_11_real.pdf"
+    parsed = parse_release_pdf(pdf.read_bytes())
+    assert parsed is not None
+    assert parsed["reference_month"] == "2026-11"
+    assert len(parsed["divisions"]) == 12
+    assert parsed["headline_index"] == 110.43
+    assert parsed["headline_yoy"] == 6.17
+    assert parsed["divisions"]["food_and_beverages"] == 113.44
+    assert parsed["divisions"]["personal_care_and_misc"] == 121.51

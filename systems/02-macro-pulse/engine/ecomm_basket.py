@@ -2,6 +2,14 @@
 CPI-aligned grocery basket for e-commerce price tracking.
 20 items spanning major CPI food sub-groups. Weights mirror India's 2012=100 CPI
 food sub-group shares (renormalised to 100 across this basket).
+
+Wrong-product guards (match_include / match_exclude / price_range) are applied
+twice: when the scraper picks a search result, and again when the Proprietary
+Pulse index reads stored prices (engine/pulse_index.py), so tightening a guard
+here also cleans the history already collected. The exclusions added in Dec
+2026 come from what five months of daily scrapes actually matched: tofu for
+paneer, tomato pickle for tomato, potato papad for potato, a banana plant for
+bananas, apple-shaped storage boxes and baby bedding for apples.
 """
 from typing import TypedDict
 
@@ -41,7 +49,7 @@ BASKET: list[BasketItem] = [
      "amazon_search": "toor dal 1kg"},
     {"item_id": "moong_dal", "name": "Moong Dal",          "cpi_group": "Pulses",
      "unit": "500g",   "weight": 2.0,
-     "match_include": ['moong'], "match_exclude": ['whole', 'sabut', 'sprout'],
+     "match_include": ['moong'], "match_exclude": ['whole', 'sabut', 'sprout', 'green moong'],
      "price_range": (30, 250),
      "blinkit_search": "moong dal 500g",                "zepto_search": "moong dal 500g",
      "amazon_search": "moong dal 500g"},
@@ -69,7 +77,7 @@ BASKET: list[BasketItem] = [
     # ── Milk & Products (18.0) ──────────────────────────────────────────────
     {"item_id": "milk",   "name": "Full Cream Milk",       "cpi_group": "Milk & Products",
      "unit": "500ml",  "weight": 9.0,
-     "match_include": ['milk'], "match_exclude": ['powder', 'shake', 'chocolate', 'soya', 'almond', 'condensed'],
+     "match_include": ['milk'], "match_exclude": ['powder', 'shake', 'chocolate', 'soya', 'almond', 'condensed', 'cake', 'biscuit', 'bikis', 'oat', 'coconut', 'lotion', 'candy'],
      "price_range": (15, 150),
      "blinkit_search": "full cream milk 500ml",         "zepto_search": "full cream milk 500ml",
      "amazon_search": "amul full cream milk 500ml"},
@@ -81,7 +89,7 @@ BASKET: list[BasketItem] = [
      "amazon_search": "amul dahi curd 400g"},
     {"item_id": "paneer", "name": "Paneer",                "cpi_group": "Milk & Products",
      "unit": "200g",   "weight": 4.5,
-     "match_include": ['paneer'], "match_exclude": ['masala', 'curry', 'tikka', 'frozen', 'bhurji'],
+     "match_include": ['paneer'], "match_exclude": ['masala', 'curry', 'tikka', 'frozen', 'bhurji', 'tofu', 'soya', 'phool'],
      "price_range": (30, 250),
      "blinkit_search": "fresh paneer 200g",             "zepto_search": "paneer 200g",
      "amazon_search": "fresh paneer 200g"},
@@ -89,7 +97,7 @@ BASKET: list[BasketItem] = [
     # ── Egg (1.2) ───────────────────────────────────────────────────────────
     {"item_id": "eggs",  "name": "Eggs (12 pack)",         "cpi_group": "Egg",
      "unit": "12 pcs", "weight": 1.2,
-     "match_include": ['egg'], "match_exclude": ['carton', 'tray', 'holder', 'boiler', 'cooker', 'paper', 'separator', 'whisk'],
+     "match_include": ['egg'], "match_exclude": ['carton', 'tray', 'holder', 'boiler', 'cooker', 'paper', 'separator', 'whisk', 'spice', 'masala', 'mix', 'toy'],
      "price_range": (40, 250),
      "blinkit_search": "eggs 12",                       "zepto_search": "eggs 12 pcs",
      "amazon_search": "farm fresh eggs 12 pack"},
@@ -97,19 +105,19 @@ BASKET: list[BasketItem] = [
     # ── Vegetables (16.4) ───────────────────────────────────────────────────
     {"item_id": "onion",  "name": "Onion",                 "cpi_group": "Vegetables",
      "unit": "1kg",    "weight": 5.5,
-     "match_include": ['onion'], "match_exclude": ['powder', 'fried', 'seed', 'spring', 'flakes'],
+     "match_include": ['onion'], "match_exclude": ['powder', 'fried', 'seed', 'spring', 'flakes', 'sauce', 'ketchup', 'pickle', 'paste', 'silver skin', 'no onion', 'flavour', 'snack', 'murukku'],
      "price_range": (10, 200),
      "blinkit_search": "onion 1kg",                     "zepto_search": "onion 1kg",
      "amazon_search": "fresh onion 1kg"},
     {"item_id": "tomato", "name": "Tomato",                "cpi_group": "Vegetables",
      "unit": "500g",   "weight": 5.5,
-     "match_include": ['tomato'], "match_exclude": ['ketchup', 'puree', 'sauce', 'powder', 'seed', 'dried'],
+     "match_include": ['tomato'], "match_exclude": ['ketchup', 'puree', 'sauce', 'powder', 'seed', 'dried', 'pickle', 'thokku', 'chutney', 'soup', 'flavour', 'snack', 'murukku'],
      "price_range": (8, 200),
      "blinkit_search": "tomato 500g",                   "zepto_search": "tomato 500g",
      "amazon_search": "fresh tomato 500g"},
     {"item_id": "potato", "name": "Potato",                "cpi_group": "Vegetables",
      "unit": "1kg",    "weight": 5.4,
-     "match_include": ['potato'], "match_exclude": ['chips', 'seed', 'powder', 'sweet', 'wafer', 'fries'],
+     "match_include": ['potato'], "match_exclude": ['chips', 'seed', 'powder', 'sweet', 'wafer', 'fries', 'papad', 'potazos', 'masala', 'bhujia', 'starch', 'flavour', 'snack', 'murukku'],
      "price_range": (10, 200),
      "blinkit_search": "potato 1kg",                    "zepto_search": "potato 1kg",
      "amazon_search": "fresh potato 1kg"},
@@ -117,13 +125,13 @@ BASKET: list[BasketItem] = [
     # ── Fruits (7.8) ────────────────────────────────────────────────────────
     {"item_id": "banana", "name": "Banana",                "cpi_group": "Fruits",
      "unit": "12 pcs", "weight": 4.0,
-     "match_include": ['banana'], "match_exclude": ['chips', 'powder', 'dried', 'wafer'],
+     "match_include": ['banana'], "match_exclude": ['chips', 'powder', 'dried', 'wafer', 'flower', 'plant', 'stem', 'nursery', 'sapling', 'live', 'flavour', 'snack', 'murukku'],
      "price_range": (20, 300),
      "blinkit_search": "banana dozen",                  "zepto_search": "banana",
      "amazon_search": "fresh banana 12 pcs"},
     {"item_id": "apple",  "name": "Apple",                 "cpi_group": "Fruits",
      "unit": "4 pcs",  "weight": 3.8,
-     "match_include": ['apple'], "match_exclude": ['juice', 'cider', 'vinegar', 'dried', 'custard'],
+     "match_include": ['apple'], "match_exclude": ['juice', 'cider', 'vinegar', 'dried', 'custard', 'plastoware', 'shape', 'storage', 'sticker', 'bedding', 'plant', 'nursery', 'seed', 'grafted', 'grefted', 'live', 'toy', 'case', 'flavour', 'snack', 'murukku'],
      "price_range": (60, 800),
      "blinkit_search": "apple 4 pcs",                   "zepto_search": "apple 4 pcs",
      "amazon_search": "fresh apple 4 pcs"},
@@ -131,7 +139,7 @@ BASKET: list[BasketItem] = [
     # ── Sugar (3.7) ─────────────────────────────────────────────────────────
     {"item_id": "sugar",  "name": "Sugar",                 "cpi_group": "Sugar & Confectionery",
      "unit": "1kg",    "weight": 3.7,
-     "match_include": ['sugar'], "match_exclude": ['brown', 'jaggery', 'free', 'stevia', 'cube', 'icing'],
+     "match_include": ['sugar'], "match_exclude": ['brown', 'jaggery', 'free', 'stevia', 'cube', 'icing', 'mishri', 'rock sugar'],
      "price_range": (30, 300),
      "blinkit_search": "sugar 1kg",                     "zepto_search": "sugar 1kg",
      "amazon_search": "sugar 1kg"},
@@ -145,7 +153,7 @@ BASKET: list[BasketItem] = [
      "amazon_search": "turmeric powder haldi 200g"},
     {"item_id": "coriander_powder", "name": "Coriander Powder", "cpi_group": "Spices",
      "unit": "200g",   "weight": 3.4,
-     "match_include": ['coriander', 'dhaniya'], "match_exclude": ['seed', 'whole', 'fresh', 'leaves', 'chutney'],
+     "match_include": ['coriander', 'dhaniya'], "match_exclude": ['seed', 'whole', 'fresh', 'leaves', 'chutney', 'cumin'],
      "price_range": (15, 300),
      "blinkit_search": "coriander powder 200g",         "zepto_search": "coriander dhaniya powder 200g",
      "amazon_search": "coriander powder dhaniya 200g"},

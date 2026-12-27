@@ -198,6 +198,72 @@
       "headline_index": 109.49,
       "headline_yoy": 5.54,
       "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1791800601071_643518af-5320-4e52-b78c-75c92b83885b_Press_Release_for_the_month_of_September,_2026.pdf"
+    },
+    "2026-10": {
+      "divisions": {
+        "food_and_beverages": 112.78,
+        "paan_tobacco_and_intoxicants": 108.95,
+        "clothing_and_footwear": 110.52,
+        "housing_water_electricity_gas_fuel": 104.67,
+        "furnishings_household_equipment": 106.72,
+        "health": 105.67,
+        "transport": 106.31,
+        "information_and_communication": 106.53,
+        "recreation_sport_and_culture": 105.93,
+        "education_services": 109.19,
+        "restaurants_and_accommodation": 115.68,
+        "personal_care_and_misc": 124.5
+      },
+      "inflation": {
+        "food_and_beverages": 8.51,
+        "paan_tobacco_and_intoxicants": 4.93,
+        "clothing_and_footwear": 4.96,
+        "housing_water_electricity_gas_fuel": 2.9,
+        "furnishings_household_equipment": 3.94,
+        "health": 2.05,
+        "transport": 5.84,
+        "information_and_communication": 3.16,
+        "recreation_sport_and_culture": 2.52,
+        "education_services": 4.02,
+        "restaurants_and_accommodation": 10.06,
+        "personal_care_and_misc": 10.14
+      },
+      "headline_index": 110.05,
+      "headline_yoy": 6.09,
+      "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1794478693814_7c90e80f-9e64-4aa4-b44a-1dc727b0fed9_Press_Release_of_CPI_for_October_2026_.pdf"
+    },
+    "2026-11": {
+      "divisions": {
+        "food_and_beverages": 113.44,
+        "paan_tobacco_and_intoxicants": 109.34,
+        "clothing_and_footwear": 111.57,
+        "housing_water_electricity_gas_fuel": 105.05,
+        "furnishings_household_equipment": 107.46,
+        "health": 106.18,
+        "transport": 106.55,
+        "information_and_communication": 106.79,
+        "recreation_sport_and_culture": 106.63,
+        "education_services": 109.27,
+        "restaurants_and_accommodation": 116.6,
+        "personal_care_and_misc": 121.51
+      },
+      "inflation": {
+        "food_and_beverages": 8.64,
+        "paan_tobacco_and_intoxicants": 5.15,
+        "clothing_and_footwear": 5.7,
+        "housing_water_electricity_gas_fuel": 3.22,
+        "furnishings_household_equipment": 4.6,
+        "health": 2.47,
+        "transport": 5.98,
+        "information_and_communication": 3.42,
+        "recreation_sport_and_culture": 2.98,
+        "education_services": 3.86,
+        "restaurants_and_accommodation": 10.73,
+        "personal_care_and_misc": 6.87
+      },
+      "headline_index": 110.43,
+      "headline_yoy": 6.17,
+      "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1797244360891_8394876e-f412-48b4-b0b5-0ebbf643aa45_Press_Release_of_CPI_for_November_2026.pdf"
     }
   }
 }

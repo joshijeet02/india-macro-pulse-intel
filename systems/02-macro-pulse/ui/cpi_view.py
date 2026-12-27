@@ -135,9 +135,13 @@ def render_cpi_section():
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Headline CPI", f"{latest['headline_yoy']}%", help="YoY %")
     col2.metric("Core Inflation", f"{latest_dec['core_yoy']}%",
-                help=f"Residual {core_excludes} — key MPC signal")
+                help=f"Residual {core_excludes}: headline less the contribution "
+                     f"of the Food and beverages division "
+                     f"(weight {food_weight * 100:.1f}%) — key MPC signal")
     col3.metric("Food Inflation", f"{latest_dec['food_yoy']}%",
-                help=f"Food & Beverages (weight: {food_weight * 100:.1f}%)")
+                help="MOSPI's headline food inflation (Consumer Food Price "
+                     "Index). Slightly different from the Food and beverages "
+                     "division rate used for the contribution chart.")
     # Under 2024=100 there is no Fuel & Light division, so fuel_yoy is
     # legitimately absent — show "n/a" rather than the string "None%".
     if latest_dec.get("fuel_yoy") is None:
@@ -230,7 +234,7 @@ def render_cpi_section():
                     "Signal": s.label,
                 })
         if rows:
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
 
 def _render_rbi_projection_panel(latest_print: dict) -> None:

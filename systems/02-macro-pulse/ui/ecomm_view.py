@@ -1,303 +1,304 @@
 """
-E-commerce price tracker tab.
-Shows Amazon basket prices, Laspeyres index, and CPI food overlay.
+Proprietary Pulse tab — an online grocery price index, updated daily.
 
-Data lifecycle:
-- The 'Run Price Scrape' button is the ONLY scraper trigger in production.
-  Irregular human-driven clicks across visitors are far less detectable than
-  a scheduled cron, which Amazon's bot defences pattern-match aggressively.
-- Each successful scrape persists to data/amazon_prices.json (committed to
-  the repo via local development workflow) so the index history accumulates
-  organically rather than vanishing on Streamlit Cloud restarts.
-- The legacy 'Simulate Demo History' button is gated behind MACRO_PULSE_DEV
-  for local UI testing; cloud users see only real data.
+Reads `data/live_snapshots.json`, which the fetch-live-prices GitHub Action
+appends to every morning. Until Dec 2026 this tab read a different store that
+only a "Run Price Scrape" button on the deployed app could fill; Amazon blocks
+the Streamlit Cloud host and the container's files do not persist, so that
+store held one scrape from 5 Aug and the tab showed an index of 100 with
+nothing to compare it to. The button is gone: nothing a visitor does on the
+deployed app can add to the history, and saying otherwise was the bug.
+
+The index itself is in engine/pulse_index.py.
 """
-import os
-import streamlit as st
-import pandas as pd
-from db.store import EcommStore, CPIStore
-from engine.ecomm_basket import BASKET
-from engine.ecomm_index import compute_index, group_summary
+from __future__ import annotations
 
-DEV_MODE = os.environ.get("MACRO_PULSE_DEV", "").lower() in ("1", "true", "yes")
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+from engine import pulse_index
+from engine.data_sync import file_signature
+from engine.live_sources import SNAPSHOT_PATH
+from ui._mode import is_plain
+from ui._provenance import BASKET_ESTIMATE
+
+_TONE = {"success": st.success, "info": st.info, "warning": st.warning, "error": st.error}
+
+
+@st.cache_data(show_spinner=False)
+def _load(signature: str, today: str) -> dict:
+    """Recomputed when the snapshot file changes or the day rolls over."""
+    s = pulse_index.summary(date.fromisoformat(today))
+    s["groups"] = pulse_index.group_changes(s["observations"])
+    s["prices"] = pulse_index.latest_prices(s["observations"])
+    s["signal"] = pulse_index.signal(s)
+    return s
 
 
 def render_ecomm_section(ensure_browser=None):
-    """
-    `ensure_browser` is a callable that installs Chromium and returns
-    (ok, error). It is invoked only when a scrape is actually requested.
-
-    Passing the callable rather than a pre-computed (ready, error) pair is the
-    whole point: the previous signature forced the install to run at app boot
-    to produce those values, which cost every visitor a multi-minute wait on a
-    cold container for a browser most of them never use.
-    """
-    store = EcommStore()
+    """`ensure_browser` is accepted for backwards compatibility and unused:
+    this tab no longer launches a scrape."""
+    del ensure_browser
+    s = _load(file_signature(SNAPSHOT_PATH), date.today().isoformat())
+    weekly, monthly, cov = s["weekly"], s["monthly"], s["coverage"]
 
     st.markdown(
-        "**Engine Details** · Amazon Pulse basket tracker · "
-        "Delhi (110001) · Laspeyres index (base = fixed)"
+        "**Online grocery price index** · Amazon India · Delhi (110001) · "
+        "matched products, CPI food weights"
     )
+    st.warning(BASKET_ESTIMATE)
 
-    from ui._provenance import INDEPENDENT_ESTIMATE
-    st.warning(INDEPENDENT_ESTIMATE)
-
-    st.success(
-        "**Methodology & Logic:** Official CPI is released with a 15–45 day lag. "
-        "To anticipate it, we scrape current prices for 20 high-weight CPI grocery items "
-        "from Amazon India and compute a Laspeyres index (current basket cost vs a fixed base). "
-        "Click **Run Price Scrape** below to refresh — irregular human-driven scrapes from "
-        "visitor sessions stay below Amazon's anti-bot radar much better than a scheduled cron."
-    )
-
-
-    # ── Scrape controls ──────────────────────────────────────────────────────
-    col_btn, col_btn2, col_status = st.columns([1, 1.5, 2.5])
-    with col_btn:
-        run_scrape = st.button("Run Price Scrape", type="primary")
-    with col_btn2:
-        # Demo-history button is hidden in production — the weekly cron now
-        # generates real history. Set MACRO_PULSE_DEV=1 locally to see it.
-        run_history = st.button(
-            "Simulate Demo History (dev only)",
-            help="Generates synthetic history for local UI testing.",
-        ) if DEV_MODE else False
-    with col_status:
-        am_last = store.last_scraped_at("amazon")
-        if am_last:
-            from seed.amazon_persist import load_persisted_prices
-            persisted_count = len({(p['item_id'], p['scraped_at']) for p in load_persisted_prices()})
-            st.caption(
-                f"Last scraped · Amazon: {am_last} · "
-                f"{persisted_count} observations persisted"
-            )
-        else:
-            st.caption(
-                "No price data yet. Click **Run Price Scrape** to fetch the basket "
-                "(takes ~2–3 min). Each successful scrape adds an observation."
-            )
-
-    # ── Show results/errors from previous scrape (persisted across rerun) ────
-    if "scrape_msg" in st.session_state:
-        for level, msg in st.session_state.pop("scrape_msg"):
-            getattr(st, level)(msg)
-
-    # ── Run scrape — save to session_state, THEN rerun ───────────────────────
-    if run_scrape:
-        msgs = []
-        # Install the browser now, not at page load. First scrape on a cold
-        # container pays for the download; nobody else does.
-        if ensure_browser is not None:
-            with st.spinner("Preparing browser (first scrape on a new server only)…"):
-                browser_ok, browser_err = ensure_browser()
-            if not browser_ok:
-                st.warning(
-                    f"Browser setup issue — the scrape will probably fail. "
-                    f"Error: `{browser_err or 'unknown'}`\n\n"
-                    "If this persists on Streamlit Cloud, check `packages.txt`."
-                )
-        with st.spinner("Scraping Amazon India (2–3 min)…"):
-            from engine.ecomm_index import run_scrape_and_store
-            try:
-                results = run_scrape_and_store(platforms=["amazon"])
-                for platform, idx in results.items():
-                    err = idx.get("error")
-                    if err:
-                        # Distinguish "Amazon blocked us" from other failures so
-                        # the user gets actionable guidance, not generic noise.
-                        if "0 items" in err or "blocking" in err.lower():
-                            msgs.append((
-                                "warning",
-                                f"**{platform.title()} returned no results.** "
-                                f"This usually means Amazon's anti-bot detection blocked "
-                                f"the scrape from this IP — common on shared cloud hosts.\n\n"
-                                f"**What to try:**\n"
-                                f"- Click **Run Price Scrape** again in a few minutes (sometimes works on retry)\n"
-                                f"- Or run the scraper from your laptop: "
-                                f"`python systems/02-macro-pulse/scripts/scrape_amazon.py`\n"
-                                f"  (results commit to `data/amazon_prices.json` and persist for everyone)\n\n"
-                                f"_Underlying: {err}_"
-                            ))
-                        else:
-                            msgs.append(("error", f"**{platform.title()}:** {err}"))
-                    elif idx.get("index_value"):
-                        msgs.append(("success",
-                            f"**{platform.title()}:** {idx['items_count']} items scraped · "
-                            f"Index = {idx['index_value']:.1f} · Coverage {idx['coverage_pct']:.0f}%"
-                        ))
-                    else:
-                        msgs.append(("warning", f"**{platform.title()}:** scrape ran but index could not be computed"))
-            except Exception as exc:
-                msgs.append((
-                    "error",
-                    f"Scrape failed unexpectedly: {exc}\n\n"
-                    "If this persists, run `python scripts/scrape_amazon.py` locally and "
-                    "commit the resulting `data/amazon_prices.json`."
-                ))
-        st.session_state["scrape_msg"] = msgs
-        st.rerun()
-
-    if run_history:
-        with st.spinner("Generating 180 days of simulated trend data..."):
-            try:
-                from seed.amazon_history import seed_historic_amazon
-                seed_historic_amazon()
-                st.session_state["scrape_msg"] = [("success", "Successfully back-propagated 180 days of historical index data!")]
-            except Exception as exc:
-                st.session_state["scrape_msg"] = [("error", f"History generation failed: Ensure you run a live scrape first. ({exc})")]
-        st.rerun()
-
-    # ── Guard: no data yet ────────────────────────────────────────────────────
-    if not store.has_data():
+    if not weekly.ok:
         st.info(
-            "No price data yet. Click **Run Price Scrape** above — it takes ~2–3 minutes. "
-            "The scraper uses a headless Chromium browser to check Amazon grocery prices."
+            "Not enough price history to build the index yet. The daily job "
+            "needs to price the same products in at least two different weeks."
         )
         with st.expander("Basket composition (20 items)"):
             _render_basket_reference()
         return
 
-    # ── Alpha Signal ──────────────────────────────────────────────────────
-    _render_alpha_signal()
+    _render_freshness(cov)
+    _render_headline(weekly, monthly, cov)
 
-    # ── 180-Day Index History Chart ───────────────────────────────────────────
-    _render_cpi_overlay(store)
+    text, plain, tone = s["signal"]
+    st.subheader("What the basket shows")
+    _TONE.get(tone, st.info)(plain if is_plain() else text)
 
-    # ── Index Metrics ─────────────────────────────────────────────────────────
-    st.subheader("Composite Price Level Index (Laspeyres, base = 100)")
-    _render_index_cards(store)
+    _render_chart(weekly)
+    _render_tracking(s["tracking"], monthly)
+    _render_groups(s["groups"])
+    _render_prices(s["prices"], cov)
 
-    # ── Sub-Group Bar Chart ───────────────────────────────────────────────────
-    st.subheader("Price Change by CPI Food Sub-Group (%)")
-    _render_group_chart(store)
-
-    # ── Price Table ───────────────────────────────────────────────────────────
-    st.subheader("Current Basket Prices")
-    _render_price_table(store)
-
+    with st.expander("How this index is built"):
+        _render_method(weekly, monthly, cov)
     with st.expander("Basket composition (20 items)"):
         _render_basket_reference()
 
 
-# ────────────────────────────────────────────────────────────────────────────
+# ─── Sections ────────────────────────────────────────────────────────────────
 
-def _render_alpha_signal():
-    """Calls assessments engine and renders the alpha signal prominently at tab top."""
-    from engine.assessments import _cpi_alpha_signal
-    from ui._mode import is_plain
-    _TONE_FN = {"success": st.success, "info": st.info, "warning": st.warning, "error": st.error}
-    try:
-        text, plain, tone = _cpi_alpha_signal()
-        st.subheader("📡 Proprietary Alpha Signal")
-        _TONE_FN.get(tone, st.info)(plain if is_plain() else text)
-    except Exception as e:
-        st.info(f"📡 Proprietary Alpha Signal unavailable: {e}")
-
-def _render_price_table(store: EcommStore):
-    am_prices = {r["item_id"]: r for r in store.get_latest_prices("amazon")}
-
-    rows = []
-    for item in BASKET:
-        iid = item["item_id"]
-        am = am_prices.get(iid)
-        
-        row = {
-            "Item":        item["name"],
-            "Amazon Matched Product": am["item_name"] if am else "—",
-            "CPI Group":   item["cpi_group"],
-            "Unit Query":  item["unit"],
-            "Amazon (₹)":   f"₹{am['price']:.0f}" if am else "—",
-        }
-        rows.append(row)
-
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+def _render_freshness(cov: dict) -> None:
+    age = cov["age_days"]
+    when = "today" if age == 0 else "yesterday" if age == 1 else f"{age} days ago"
+    line = (
+        f"Last priced **{cov['last_day']}** ({when}) · priced on "
+        f"**{cov['days_30d']} of the last 30 days** · "
+        f"**{cov['slots_30d']} of 20** basket items "
+        f"({cov['weight_30d']:.0f}% of basket weight) seen in that time · "
+        f"collecting since {cov['first_day']}"
+    )
+    if age is not None and age > 4:
+        st.error(
+            f"{line}\n\nThe daily price job has not delivered grocery prices for "
+            f"{age} days — Amazon is probably blocking it. The figures below are "
+            f"as of {cov['last_day']}."
+        )
+    else:
+        st.caption(line)
 
 
-def _render_index_cards(store: EcommStore):
-    cols = st.columns(2)
-    for col, platform in zip(cols[:1], ["amazon"]):
-        history = store.get_index_history(platform, limit=2)
-        if not history:
-            col.metric(platform.title(), "—", help="No data yet")
-            continue
-        latest_idx = history[-1]["index_value"]
-        prev_idx   = history[-2]["index_value"] if len(history) >= 2 else None
-        delta_str  = f"{latest_idx - prev_idx:+.1f} pts" if prev_idx else None
-        col.metric(
-            label=f"{platform.title()} Index",
-            value=f"{latest_idx:.1f}",
-            delta=delta_str,
-            help=f"Coverage: {history[-1]['coverage_pct']:.0f}% · {history[-1]['items_count']} items",
+def _render_headline(weekly, monthly, cov: dict) -> None:
+    cols = st.columns(4)
+    latest = weekly.values[-1]
+    cols[0].metric(
+        "Index (latest week)",
+        f"{latest:.1f}",
+        help=f"100 = week of {weekly.periods[0]}. Week of {weekly.periods[-1]}, "
+             f"{weekly.products[-1]} products priced.",
+    )
+    back = min(4, len(weekly.values) - 1)
+    four = (latest / weekly.values[-1 - back] - 1) * 100
+    cols[1].metric(
+        f"Last {back} weeks", f"{four:+.1f}%",
+        help=f"Change from the week of {weekly.periods[-1 - back]}.",
+    )
+    # Latest COMPLETE month: the current one is still filling in.
+    this_month = date.today().isoformat()[:7]
+    full = [i for i, m in enumerate(monthly.periods) if m < this_month]
+    if monthly.ok and len(full) >= 2:
+        i, j = full[-1], full[-2]
+        mom = (monthly.values[i] / monthly.values[j] - 1) * 100
+        cols[2].metric(
+            f"{_month_label(monthly.periods[i])} vs {_month_label(monthly.periods[j])}",
+            f"{mom:+.1f}%",
+            help="Month-on-month change between the two most recent complete months.",
+        )
+    else:
+        cols[2].metric("Latest full month", "—")
+    cols[3].metric(
+        "Since collection began", f"{latest - 100:+.1f}%",
+        help=f"From the week of {weekly.periods[0]}.",
+    )
+
+
+def _render_chart(weekly) -> None:
+    st.subheader("Basket price change since collection began (%)")
+    # Plotted as % change, not the index level: a level chart starts its axis
+    # at zero and flattens a 10-point move into a near-straight line.
+    df = pd.DataFrame(
+        {"Change since first week (%)": [round(v - 100.0, 2) for v in weekly.values]},
+        index=pd.to_datetime(weekly.periods),
+    )
+    df.index.name = "Week starting"
+    st.line_chart(df)
+    thin = [p for p, n in zip(weekly.periods, weekly.products) if n < 12]
+    st.caption(
+        f"0 = week of {weekly.periods[0]}. Built from {weekly.n_products} products "
+        f"and {weekly.n_observations:,} daily prices. Week-to-week moves of a point "
+        f"or two are within the noise of a basket this size"
+        + (f"; {len(thin)} of {len(weekly.periods)} weeks rest on fewer than 12 "
+           f"products." if thin else ".")
+        + " October includes Amazon's festival sale."
+    )
+
+
+def _render_tracking(rows: list[dict], monthly) -> None:
+    st.subheader("Against MOSPI's food index")
+    if not rows:
+        st.info("The basket needs two consecutive months before it can be compared.")
+        return
+    this_month = date.today().isoformat()[:7]
+    first_month = monthly.periods[0]
+    table = []
+    for r in rows:
+        note = []
+        if r["month"] == this_month:
+            note.append("month in progress")
+        if r["month"] == _next_month(first_month):
+            note.append(f"{_month_label(first_month)} was a partial month")
+        table.append({
+            "Month": _month_label(r["month"]),
+            "Basket, m/m": f"{r['basket_mom']:+.1f}%",
+            "Official food index, m/m": (
+                f"{r['official_mom']:+.1f}%" if r["official_mom"] is not None
+                else "not in our data yet"
+            ),
+            "Gap": f"{r['gap']:+.1f}pp" if r["gap"] is not None else "—",
+            "Note": "; ".join(note),
+        })
+    st.dataframe(pd.DataFrame(table), width="stretch", hide_index=True)
+    compared = [r for r in rows if r["gap"] is not None]
+    if compared:
+        st.caption(
+            f"Compared for {len(compared)} month{'s' if len(compared) != 1 else ''}: "
+            f"{pulse_index.tracking_verdict(compared)} The official column fills "
+            f"in as each MOSPI release is ingested."
+        )
+    else:
+        st.caption(
+            "No month has both a basket reading and an official division-level "
+            "index yet."
         )
 
 
-def _render_group_chart(store: EcommStore):
-    all_components = []
-    for platform in ["amazon"]:
-        latest = store.get_latest_prices(platform)
-        base   = store.get_base_prices(platform)
-        if not latest or not base:
-            continue
-        idx = compute_index(latest, base)
-        for c in idx["components"]:
-            c["platform"] = platform
-        all_components.extend(idx["components"])
-
-    if not all_components:
-        st.info("No index data available yet.")
-        return
-
-    summary_rows = []
-    for platform in ["amazon"]:
-        comps = [c for c in all_components if c["platform"] == platform]
-        for g in group_summary(comps):
-            summary_rows.append({
-                "Platform":   platform.title(),
-                "CPI Group":  g["cpi_group"],
-                "Change (%)": g["avg_pct_change"],
-            })
-
-    if summary_rows:
-        df    = pd.DataFrame(summary_rows)
-        pivot = df.pivot(index="CPI Group", columns="Platform", values="Change (%)")
-        st.bar_chart(pivot)
-
-
-def _render_cpi_overlay(store: EcommStore):
-    am_history = store.get_index_history("amazon", limit=180)
-    if not am_history:
-        return
-
-    st.subheader("Basket Index Over Time vs CPI Food")
-
-    index_rows: dict = {}
-    for row in am_history:
-        dt = row["computed_at"][:10]
-        index_rows.setdefault(dt, {})["Amazon Index"] = row["index_value"]
-
-    idx_df = pd.DataFrame.from_dict(index_rows, orient="index").sort_index()
-    idx_df.index.name = "Date"
-
-    cpi_hist = CPIStore().get_history(months=24)
-    if cpi_hist:
-        cpi_food = {r["reference_month"]: r.get("food_yoy")
-                    for r in cpi_hist if r.get("food_yoy") is not None}
-        if cpi_food:
-            cpi_df = pd.DataFrame.from_dict(cpi_food, orient="index", columns=["CPI Food YoY (%)"])
-            cpi_df.index.name = "Date"
-            st.caption("Basket index = price level (100 = base) · CPI food = YoY % — different scales")
-            c1, c2 = st.columns(2)
-            c1.line_chart(idx_df)
-            c2.line_chart(cpi_df)
-            return
-
-    st.line_chart(idx_df)
+def _render_groups(groups: list[dict]) -> None:
+    st.subheader("By CPI food sub-group")
+    priced = [g for g in groups if g["change_pct"] is not None]
+    if priced:
+        chart = pd.DataFrame(
+            {"Change (%)": [g["change_pct"] for g in priced]},
+            index=[g["cpi_group"] for g in priced],
+        )
+        st.bar_chart(chart)
+    table = pd.DataFrame([
+        {
+            "CPI sub-group": g["cpi_group"],
+            "Basket weight": f"{g['weight']:.1f}%",
+            "Price change": f"{g['change_pct']:+.1f}%" if g["change_pct"] is not None else "not priceable",
+            "Period": (
+                f"{_month_label(g['from'])} → {_month_label(g['to'])}"
+                if g["change_pct"] is not None else "—"
+            ),
+            "Products tracked": g["products"],
+        }
+        for g in groups
+    ])
+    st.dataframe(table, width="stretch", hide_index=True)
+    unpriced = [g for g in groups if g["change_pct"] is None]
+    if unpriced:
+        share = sum(g["weight"] for g in unpriced)
+        st.caption(
+            f"{', '.join(g['cpi_group'] for g in unpriced)} "
+            f"({share:.0f}% of basket weight) could not be priced consistently: "
+            f"Amazon lists fresh produce and dairy only for some delivery "
+            f"locations, and what the search returns instead is often not the "
+            f"product. Those results are rejected rather than counted, so the "
+            f"index is in practice a packaged-staples index."
+        )
 
 
-def _render_basket_reference():
+def _render_prices(prices: list[dict], cov: dict) -> None:
+    st.subheader("Latest price per basket item")
+    last_day = date.fromisoformat(cov["last_day"])
+    rows = []
+    for p in prices:
+        if p["price"] is None:
+            status = "never priced"
+        else:
+            age = (last_day - date.fromisoformat(p["last_seen"])).days
+            status = "current" if age <= 7 else f"stale ({age} days)"
+        rows.append({
+            "Item": p["name"],
+            "CPI sub-group": p["cpi_group"],
+            "Product last matched": p["product"] or "—",
+            "Price (₹)": f"{p['price']:,.0f} {p['price_basis']}" if p["price"] else "—",
+            "Last seen": p["last_seen"] or "—",
+            "Days priced (last 30)": p["days_priced_30d"],
+            "Status": status,
+        })
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.caption(
+        "Prices are normalised using the basket's pack size, so a product sold "
+        "in a different pack shows a per-kg figure that is off. The index is "
+        "unaffected: each product is only ever compared with its own earlier "
+        "prices."
+    )
+
+
+def _render_method(weekly, monthly, cov: dict) -> None:
+    st.markdown(
+        f"""
+- **Collection.** A scheduled job searches Amazon India for each of the 20
+  basket items every morning and commits the prices to the repository. It has
+  delivered grocery prices on {cov['days_with_data']} days since
+  {cov['first_day']}. Results that are not the product (tofu for paneer, pickle
+  for tomato, a banana plant for bananas) are rejected.
+- **Same product, not same search.** A price only counts when the same
+  product has been seen in at least two different periods. A new listing
+  starts its own series; it is never compared with the listing it replaced.
+- **Index.** A time-product dummy regression: log price = product effect +
+  period effect. The period effects are the index. It uses every repeat
+  observation, does not drift the way a day-on-day chain does, and is weighted
+  by CPI food weights. Each product's price for a period is its median, so a
+  one-day promotion does not move it, and a listing whose price jumps out of
+  line (usually a pack-size change) is down-weighted.
+- **What it covers.** {weekly.n_products} products across the items that can
+  be priced online. It is one retailer in one city, including its sale events.
+- **What it is not.** A nowcast of CPI food. The official index is a national
+  average in which fresh vegetables, fruit and milk carry about two-fifths of
+  the weight; this basket prices almost none of that.
+"""
+    )
+
+
+def _render_basket_reference() -> None:
+    from engine.ecomm_basket import BASKET
     rows = [
-        {"Item": i["name"], "CPI Group": i["cpi_group"],
-         "Unit": i["unit"], "Basket Wt": f"{i['weight']:.1f}%"}
+        {"Item": i["name"], "CPI sub-group": i["cpi_group"],
+         "Pack searched": i["unit"], "Basket weight": f"{i['weight']:.1f}%"}
         for i in BASKET
     ]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+def _month_label(month: str) -> str:
+    return pd.Timestamp(f"{month}-01").strftime("%b %Y")
+
+
+def _next_month(month: str) -> str:
+    y, m = int(month[:4]), int(month[5:7])
+    return f"{y + 1}-01" if m == 12 else f"{y}-{m + 1:02d}"

@@ -650,108 +650,21 @@ def _iip_implication(
 
 def _cpi_alpha_signal() -> tuple[str, str, str]:
     """
-    Compare the Amazon basket index 7-day trend against official CPI food.
-    Returns (signal_text, plain_text, tone) where tone is success/info/warning.
+    What the online grocery basket shows, as (signal_text, plain_text, tone).
+
+    Delegates to engine.pulse_index, which builds the basket index from the
+    daily price snapshots. The earlier implementation read an index history
+    table that only a button press on the deployed app could fill, so it sat
+    on its "no history" branch permanently; and its other branches asserted a
+    predictive record ("historically precedes a CPI food surprise of
+    +0.3-0.6pp") that had never been measured.
     """
-    from db.store import EcommStore, CPIStore
-
-    store = EcommStore()
-    idx_history = store.get_index_history("amazon", limit=30)
-
-    if not idx_history or len(idx_history) < 2:
+    from engine.pulse_index import signal
+    try:
+        return signal()
+    except Exception as exc:  # never let the basket break the CPI commentary
         return (
-            "No basket history yet, so no signal and no accuracy claim. The weekly "
-            "scrape job referenced here previously was removed in April 2026; the "
-            "only trigger today is 'Run Price Scrape' above, and observations "
-            "collected on Streamlit Cloud do not persist across restarts.",
-            "We don't have enough price data yet for our proprietary signal. "
-            "Real grocery prices will start showing up here as we collect them.",
+            f"Basket signal unavailable ({exc}).",
+            "Our grocery price signal is unavailable right now.",
             "info",
         )
-
-    recent = idx_history[-7:]
-    prev   = idx_history[-14:-7] if len(idx_history) >= 14 else []
-
-    recent_avg = sum(r["index_value"] for r in recent) / len(recent)
-    prev_avg   = sum(r["index_value"] for r in prev)   / len(prev) if prev else recent_avg
-    basket_delta = recent_avg - prev_avg
-
-    latest_idx  = idx_history[-1]["index_value"]
-    coverage    = idx_history[-1]["coverage_pct"]
-
-    cpi_hist = CPIStore().get_history(months=3)
-    cpi_food: Optional[float] = None
-    cpi_month = ""
-    if cpi_hist:
-        rec = next((r for r in reversed(cpi_hist) if r.get("food_yoy") is not None), None)
-        if rec:
-            cpi_food  = rec["food_yoy"]
-            cpi_month = rec["reference_month"]
-
-    if basket_delta > 2.0:
-        if cpi_food is not None and cpi_food < 3.0:
-            text = (
-                f"UPSIDE RISK: Basket index rising +{basket_delta:.1f} pts (7-day) while "
-                f"official CPI food sits at {cpi_food}% ({cpi_month}). "
-                f"This divergence historically precedes a CPI food surprise of +0.3–0.6pp. "
-                f"Vegetables and oils are the likely drivers — watch the next MOSPI release closely."
-            )
-            plain = (
-                f"Our real-time grocery basket says food prices are rising — but the official "
-                f"government number (currently {cpi_food}%) hasn't caught up yet. "
-                f"Expect the next official inflation release to come in higher than people think."
-            )
-            tone = "warning"
-        else:
-            text = (
-                f"Basket index rising +{basket_delta:.1f} pts (7-day), consistent with "
-                f"continued food inflation pressure. "
-                + (f"Official CPI food ({cpi_month}): {cpi_food}%." if cpi_food else "")
-            )
-            plain = (
-                "Our grocery basket says food prices are still climbing — "
-                "matching what the official numbers show."
-            )
-            tone = "warning"
-
-    elif basket_delta < -2.0:
-        if cpi_food is not None and cpi_food > 4.0:
-            text = (
-                f"DOWNSIDE RISK: Basket index falling {basket_delta:.1f} pts (7-day) while "
-                f"official CPI food remains elevated at {cpi_food}% ({cpi_month}). "
-                f"Leading signal of food disinflation — next CPI print may surprise to the downside. "
-                f"Positive for bonds; reinforces RBI rate-cut bias."
-            )
-            plain = (
-                f"Real-time grocery prices are softening even though the official number "
-                f"({cpi_food}%) is still high. The next official release should come in "
-                f"lower than expected — good news for borrowers."
-            )
-            tone = "success"
-        else:
-            text = (
-                f"Basket index declining {basket_delta:.1f} pts (7-day). "
-                f"Food price trajectory is softening. "
-                + (f"Official CPI food ({cpi_month}): {cpi_food}%." if cpi_food else "")
-            )
-            plain = (
-                "Our grocery basket is getting cheaper week-on-week. "
-                "Food inflation is genuinely cooling."
-            )
-            tone = "success"
-
-    else:
-        text = (
-            f"No directional surprise signal: basket index stable "
-            f"(7-day change: {basket_delta:+.1f} pts, index = {latest_idx:.1f}). "
-            f"Food inflation tracking in line with official CPI trajectory."
-            + (f" Official CPI food ({cpi_month}): {cpi_food}%." if cpi_food else "")
-        )
-        plain = (
-            "Our real-time grocery basket is steady. No surprise signal for the next "
-            "official inflation print."
-        )
-        tone = "info"
-
-    text += f"  |  Coverage: {coverage:.0f}% of basket ({idx_history[-1]['items_count']} items)."
-    return text, plain, tone

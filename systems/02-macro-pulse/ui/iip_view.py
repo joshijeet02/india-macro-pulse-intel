@@ -25,12 +25,26 @@ def render_iip_section():
 
     latest = history[-1]
 
+    def _pct(key: str) -> str:
+        # `or "—"` turned a genuine 0.0 into a dash and a missing value into "—%".
+        value = latest.get(key)
+        return f"{value}%" if value is not None else "—"
+
     col1, col2, col3 = st.columns(3)
-    col1.metric("IIP Headline", f"{latest['headline_yoy']}%", help="YoY %")
-    col2.metric("Capital Goods", f"{latest.get('capital_goods_yoy') or '—'}%",
+    col1.metric("IIP Headline", f"{latest['headline_yoy']}%",
+                help=f"YoY %, {latest['reference_month']}")
+    col2.metric("Capital Goods", _pct("capital_goods_yoy"),
                 help="Investment demand proxy")
-    col3.metric("Consumer Durables", f"{latest.get('consumer_durables_yoy') or '—'}%",
+    col3.metric("Consumer Durables", _pct("consumer_durables_yoy"),
                 help="Urban discretionary demand")
+
+    # Sectoral growth — the first thing the release itself reports.
+    if any(latest.get(k) is not None for k in ("manufacturing_yoy", "mining_yoy", "electricity_yoy")):
+        s1, s2, s3 = st.columns(3)
+        s1.metric("Manufacturing", _pct("manufacturing_yoy"),
+                  help="About three-quarters of the index")
+        s2.metric("Mining", _pct("mining_yoy"), help="Mining & quarrying")
+        s3.metric("Electricity", _pct("electricity_yoy"), help="Electricity & gas supply")
 
     render_glossary_expander(
         ["IIP", "Capital Goods", "Consumer Durables", "Consumer Non-Durables",
@@ -126,8 +140,8 @@ def _render_rbi_gdp_panel(latest_print: dict) -> None:
     cols[1].metric(
         "Repo rate",
         f"{ctx['repo_rate']:.2f}%",
-        f"stance: {ctx['stance']}",
-        delta_color="off",
+        (ctx.get("stance") or "stance not stated").replace("_", " "),
+        delta_color="off", delta_arrow="off",
     )
     with cols[2]:
         iip_yoy = latest_print.get("headline_yoy")
