@@ -204,6 +204,22 @@
       "intermediate_goods_yoy": 15.4,
       "consensus_forecast": null,
       "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1796034034695_65895831-21ce-48a0-91b9-d870b045084a_IIP_Press_Release_October_2026.pdf"
+    },
+    {
+      "reference_month": "2026-11",
+      "release_date": "2026-12-28",
+      "headline_yoy": 2.8,
+      "manufacturing_yoy": 2.8,
+      "mining_yoy": -4.7,
+      "electricity_yoy": 9.8,
+      "capital_goods_yoy": 3.4,
+      "consumer_durables_yoy": -0.9,
+      "consumer_nondurables_yoy": -0.7,
+      "infra_construction_yoy": 1.8,
+      "primary_goods_yoy": 3.8,
+      "intermediate_goods_yoy": 6.2,
+      "consensus_forecast": null,
+      "source": "https://www.mospi.gov.in/uploads/latestReleases/latest_release_1798453391499_cfe8e438-45f0-4f7b-8890-aa3abcfd5031_Press_Release_IIP_2022-23_Nov_2026.pdf"
     }
   ]
 }
