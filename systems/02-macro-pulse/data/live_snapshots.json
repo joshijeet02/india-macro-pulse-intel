@@ -3207,6 +3207,54 @@
           "diesel_per_litre": 95.2
         }
       }
+    },
+    {
+      "fetched_at": "2026-12-30 07:42:04",
+      "prices": {
+        "personal_care_and_misc": {
+          "gold_per_gram": 10716.21,
+          "silver_per_gram": 124.54
+        },
+        "food_and_beverages": {
+          "toor_dal::amazon_brand_vedaka_unpolished_toor_dal": 229.0,
+          "toor_dal::better_nutrition_pesticide_free_biofortified_unpolished": 229.0,
+          "toor_dal::dehaat_honest_farms_pesticide_free_toor": 210.0,
+          "moong_dal::organic_tattva_yellow_moong_dal_split": 248.0,
+          "moong_dal::tata_sampann_unpolished_moong_dal_split": 170.0,
+          "moong_dal::rajdhani_moong_dal_split_green_gram": 224.0,
+          "chana_dal::tata_sampann_organic_unpolished_chana_dal": 182.0,
+          "chana_dal::dehaat_honest_farms_pesticide_free_chana": 180.0,
+          "chana_dal::bharat_organics_unpolished_chana_dal_1kg": 175.0,
+          "sunflower_oil::jivo_first_pressed_sunflower_oil_1": 364.0,
+          "sunflower_oil::priya_refined_sunflower_oil_750_gm": 170.0,
+          "sunflower_oil::natureland_organics_wood_cold_pressed_organic": 349.0,
+          "mustard_oil::fortune_premio_cold_pressed_mustard_oil": 246.0,
+          "mustard_oil::dabur_cold_pressed_mustard_oil_1l": 279.0,
+          "mustard_oil::fortune_premium_kachi_ghani_pure_mustard": 241.0,
+          "paneer::freshtohome_paneer_200g_pack_no_preservatives": 590.0,
+          "paneer::rudra_international_paneer_dodi_i_pure": 1050.0,
+          "paneer::mtr_ready_to_eat_muttar_paneer": 745.0,
+          "eggs::fresh_farm_eggs_hen_laid_natural": 229.0,
+          "onion::small_onion_flush_farm_flesh_sambar": 179.0,
+          "tomato::a_v_fashion_red_orange_tomatoes": 320.0,
+          "sugar::fortune_sugar_1_kg": 99.0,
+          "sugar::organic_tattva_all_natural_sugar_1kg": 140.0,
+          "sugar::more_choice_sugar_1_kg": 105.0,
+          "turmeric::everest_turmeric_powder_200gm_pure_fine": 470.0,
+          "turmeric::kalprishi_haldi_powder_200g_pack_of": 365.0,
+          "turmeric::tata_sampann_turmeric_powder_with_natural": 975.0,
+          "coriander_powder::tata_sampann_coriander_powder_with_natural": 900.0,
+          "coriander_powder::three_lines_coriander_powder_dhaniya_200": 440.0,
+          "coriander_powder::pal_masale_dhaniya_powder_coriander_spice": 475.0,
+          "tea::society_tea_society_leaf_tea_250g": 660.0,
+          "tea::taj_mahal_tea_250_g_rich": 644.0,
+          "tea::tata_tea_gold_care_rich_in": 640.0
+        },
+        "transport": {
+          "petrol_per_litre": 102.12,
+          "diesel_per_litre": 95.2
+        }
+      }
     }
   ]
 }
